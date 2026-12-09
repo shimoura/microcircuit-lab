@@ -56,6 +56,10 @@ class SimulationBackend(Protocol):
 
     def get_population(self, name: str) -> Any: ...
 
+    def node_id_range(self, name: str) -> tuple[int, int]:
+        """The first and last node IDs of a population (one block of node IDs)."""
+        ...
+
     def get_spike_events(self, population: str) -> dict: ...
 
     def save_recordings(self, run_dir: Path) -> list[Path]:

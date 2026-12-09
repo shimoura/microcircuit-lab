@@ -276,11 +276,11 @@ def write_run_metadata(
     populations = {}
 
     for pop_name, pop_cfg in network.populations.items():
-        node_ids = backend.get_population(pop_name).tolist()
+        first_id, last_id = backend.node_id_range(pop_name)
         populations[pop_name] = {
             "size": pop_cfg.size,
-            "first_node_id": int(node_ids[0]),
-            "last_node_id": int(node_ids[-1]),
+            "first_node_id": first_id,
+            "last_node_id": last_id,
         }
 
     metadata = {

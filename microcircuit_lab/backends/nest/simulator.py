@@ -233,6 +233,9 @@ class NestBackend:
                 "but neurons.yaml sets it (or a builder added a constant current to it)."
             )
         for values in (parameters, pop_cfg.initial_state):
+            # NEST reads every neuron's status even for an empty set: about 3 GB per million neurons.
+            if not values:
+                continue
             nodes.set({
                 name: distributions.drawn_parameter(value.fields, self._functions)
                 if isinstance(value, DrawnNeuronValue) else value
@@ -407,6 +410,15 @@ class NestBackend:
         """
 
         return self.populations[name]
+
+    def node_id_range(self, name: str) -> tuple[int, int]:
+        """
+        The first and last node IDs of a population. Read from its first and
+        last node only: ``NodeCollection.tolist()`` reads every neuron's status.
+        """
+
+        nodes = self.populations[name]
+        return nodes[0].global_id, nodes[-1].global_id
 
     def create_spike_recorders(self) -> None:
         """
@@ -613,8 +625,8 @@ class NestBackend:
         """
 
         senders, times = self._load_spikes()
-        node_ids = self.get_population(population).tolist()
-        return spikes.spikes_in_id_range(senders, times, int(node_ids[0]), int(node_ids[-1]))
+        first_id, last_id = self.node_id_range(population)
+        return spikes.spikes_in_id_range(senders, times, first_id, last_id)
 
     def save_recordings(self, run_dir: Path) -> list[Path]:
         """

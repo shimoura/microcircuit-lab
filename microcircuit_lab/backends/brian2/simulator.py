@@ -791,6 +791,14 @@ class Brian2Backend:
         first_id = self.first_ids[name]
         return np.arange(first_id, first_id + self.network.populations[name].size)
 
+    def node_id_range(self, name: str) -> tuple[int, int]:
+        """
+        The first and last node IDs of a population.
+        """
+
+        first_id = self.first_ids[name]
+        return first_id, first_id + self.network.populations[name].size - 1
+
     def create_spike_recorders(self) -> None:
         """
         Create one spike monitor per group.
@@ -844,8 +852,9 @@ class Brian2Backend:
         """
 
         senders, times = recording.load_spikes(self)
-        node_ids = self.get_population(population)
-        return spikes.spikes_in_id_range(senders, times, int(node_ids[0]), int(node_ids[-1]))
+        first_id, last_id = self.node_id_range(population)
+        return spikes.spikes_in_id_range(senders, times, first_id, last_id)
+
     def save_recordings(self, run_dir: Path) -> list[Path]:
         """
         Write the spikes as ``recordings/spikes.csv`` and each recorded variable
