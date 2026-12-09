@@ -54,11 +54,15 @@ def spikes_in_id_range(
     return {"senders": senders[left:right], "times": times[left:right]}
 
 
-def _read_columns(paths: list[Path], columns: list[str], csv_options: dict) -> list[np.ndarray]:
-    """The named columns of one or more files of the same kind, joined in file order."""
+def _read_columns(paths: list[Path], types: dict[str, type], csv_options: dict) -> list[np.ndarray]:
+    """
+    The columns named in ``types`` of one or more files of the same kind,
+    joined in file order. Each column is read as its type, so that no copy is
+    made afterwards to convert it (spike files can hold billions of rows).
+    """
 
-    tables = [pd.read_csv(path, usecols=columns, **csv_options) for path in paths]
-    return [np.concatenate([table[column].to_numpy() for table in tables]) for column in columns]
+    tables = [pd.read_csv(path, usecols=list(types), dtype=types, **csv_options) for path in paths]
+    return [np.concatenate([table[column].to_numpy() for table in tables]) for column in types]
 
 
 def read_spike_files(paths: list[Path], **csv_options) -> tuple[np.ndarray, np.ndarray]:
@@ -71,8 +75,8 @@ def read_spike_files(paths: list[Path], **csv_options) -> tuple[np.ndarray, np.n
 
     if not paths:
         return empty_spikes()
-    senders, times = _read_columns(paths, ["sender", "time_ms"], csv_options)
-    return sort_by_sender(senders.astype(int), times.astype(float))
+    senders, times = _read_columns(paths, {"sender": int, "time_ms": float}, csv_options)
+    return sort_by_sender(senders, times)
 
 
 def read_recording_files(
@@ -84,8 +88,10 @@ def read_recording_files(
     sorted by sender, then time. ``csv_options`` as in :func:`read_spike_files`.
     """
 
-    senders, times, values = _read_columns(paths, ["sender", "time_ms", variable], csv_options)
-    return sort_recording(senders.astype(int), times.astype(float), values.astype(float))
+    senders, times, values = _read_columns(
+        paths, {"sender": int, "time_ms": float, variable: float}, csv_options
+    )
+    return sort_recording(senders, times, values)
 
 
 def time_format(resolution: float) -> str:
