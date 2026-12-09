@@ -371,6 +371,8 @@ def test_receptor_port_by_name():
     synapses = {"named": SynapseEntry(model="static_synapse", receptor_port="NMDAR")}
     network = _network([_connection(n_synapses=10, synapse="named")], synapses, target_neuron=ht)
     backend = NestBackend(network, SimulationConfig(print_time=False))
+    # synapse_spec reads each entry's drawn parameters, which build() makes here first.
+    backend.create_synapse_models()
     with pytest.raises(ValueError, match="receptor_port 'NMDAR'.*'ht_neuron' of 'T' has the receptor types"):
         backend.synapse_spec(1.0, 1.0, "named", "T")
     # S is iaf_psc_exp, which has no receptor types

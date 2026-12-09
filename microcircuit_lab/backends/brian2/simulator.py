@@ -46,7 +46,7 @@ from microcircuit_lab.backends.brian2 import (
 from microcircuit_lab.config.connection_table import COLUMNS, given_arguments
 from microcircuit_lab.config.distributions import (
     DelayDistribution,
-    DrawnNeuronValue,
+    DrawnModelValue,
     expected_value,
     is_number_field,
 )
@@ -275,6 +275,7 @@ class Brian2Backend:
         self._connection_rules = found[models.ConnectionRule]
         self._distributions = found[models.Distribution]
         checks.check_models_exist(self)
+        checks.check_drawn_synapse_values(self)
         checks.check_rules_exist(self)
         checks.check_distributions(self)
         checks.check_rule_arguments(self)
@@ -443,9 +444,9 @@ class Brian2Backend:
             # A population that does not set the variable keeps 0, where Brian2 starts it (the
             # values cannot be read before the run in C++ standalone mode).
             given = [values[pop].get(name, 0.0) for pop in group.populations]
-            if any(isinstance(value, DrawnNeuronValue) for value in given):
+            if any(isinstance(value, DrawnModelValue) for value in given):
                 entries = {
-                    k: (value.fields if isinstance(value, DrawnNeuronValue) else distributions.fixed(value), sizes[k])
+                    k: (value.fields if isinstance(value, DrawnModelValue) else distributions.fixed(value), sizes[k])
                     for k, value in enumerate(given)
                 }
                 projects = {k: self._distributions[fields["distribution"]] for k, (fields, _) in entries.items()
@@ -455,8 +456,10 @@ class Brian2Backend:
             array = np.repeat(given, sizes)
             setattr(group.neurons, name, array * getattr(b2, unit, 1))
 
-    def _set_values(self, target, equations: b2.Equations, values: dict, where: str) -> None:
-        """Set the variables of synapses, given in the package's units."""
+    def _set_values(self, target, equations: b2.Equations, values: dict, where: str, n_synapses: int) -> None:
+        """Set the variables of synapses, given in the package's units. A value
+        drawn for every synapse is drawn by Brian2 (distributions.set_drawn), as
+        weights are, with one entry for all ``n_synapses`` synapses of ``target``."""
 
         for name, value in values.items():
             if name not in equations.names:
@@ -465,6 +468,10 @@ class Brian2Backend:
                     f"it has {sorted(equations.names)}."
                 )
             unit = _units(target.variables[name].dim, f"{name!r} of {where}")[1]
+            if isinstance(value, DrawnModelValue):
+                projects = {0: self._distributions[value.distribution]} if value.distribution in self._distributions else {}
+                distributions.set_drawn(target, name, "0", {0: (value.fields, n_synapses)}, unit, projects)
+                continue
             setattr(target, name, value * getattr(b2, unit, 1))
 
     def target_variable(self, target: str, synapse: str | None, weight: float) -> str:
@@ -645,11 +652,14 @@ class Brian2Backend:
                 distributions.set_drawn(synapses, "delay", index, delays, "ms", projects["delay"])
 
         parameters = {} if synapse is None else self.network.synapses[synapse].parameters
+        # Expected for pairwise_bernoulli; only the redrawing of bounded values uses it.
+        n_synapses = len(synapse_list) if synapse_list is not None else sum(number for _, number in weights.values())
         self._set_values(
             synapses,
             b2.Equations(model.model),
             {**model.defaults, **parameters},
             f"synapse {synapse or model.name!r} (synapses.yaml)",
+            n_synapses,
         )
         for pathway, expression in model.delays.items():
             getattr(synapses, pathway).delay = expression

@@ -1,10 +1,11 @@
 """Values drawn from a distribution: the weight and delay of each synapse
 (connections, background inputs, stimuli), and values drawn for every neuron
-(neuron parameters in ``neurons.yaml``, initial states in ``populations.yaml``).
+or synapse (neuron parameters in ``neurons.yaml``, initial states in
+``populations.yaml``, synapse parameters in ``synapses.yaml``).
 
-Each is a fixed value (for a neuron, a plain number) or a ``distribution``
-with the fields it takes, and optional bounds, written the same way
-everywhere: ``{distribution: normal, mean: -58, std: 10}``.
+Each is a fixed value (for a neuron or synapse, a plain number) or a
+``distribution`` with the fields it takes, and optional bounds, written the
+same way everywhere: ``{distribution: normal, mean: -58, std: 10}``.
 """
 
 from __future__ import annotations
@@ -99,8 +100,8 @@ def drawn_value_problems(
     fields: dict[str, np.ndarray], kind: str, from_file: np.ndarray | None = None
 ) -> list[tuple[str, np.ndarray, str]]:
     """
-    Where the fields of weights, delays or neuron values (``kind``:
-    ``"weight"``, ``"delay"`` or ``"neuron"``) do not fit together, as
+    Where the fields of weights, delays or values of neuron and synapse models
+    (``kind``: ``"weight"``, ``"delay"`` or ``"model"``) do not fit together, as
     ``(field, rows, message)``, ``rows`` a boolean array.
 
     ``fields`` holds each field (``distribution``, ``value``, ``mean``, ...,
@@ -178,10 +179,10 @@ def drawn_value_problems(
 
 class DrawnValue(FrozenConfig):
     """
-    What weights, delays and neuron values share: a fixed ``value``, or a
-    ``distribution`` to draw each one from, with the fields it takes; and
-    optional bounds. The fields are declared by each (their units and
-    examples differ); the checks are here.
+    What weights, delays and neuron and synapse values share: a fixed
+    ``value``, or a ``distribution`` to draw each one from, with the fields
+    it takes; and optional bounds. The fields are declared by each (their
+    units and examples differ); the checks are here.
 
     ``mean`` and ``std`` are those of the drawn values, for every
     distribution: a lognormal value with mean -351.2 and std 35.1 has that
@@ -196,7 +197,7 @@ class DrawnValue(FrozenConfig):
     model_config = ConfigDict(frozen=True, extra="allow")
     __pydantic_extra__: Arguments = Field(init=False)
 
-    #: Which checks of drawn_value_problems apply: "weight", "delay" or "neuron".
+    #: Which checks of drawn_value_problems apply: "weight", "delay" or "model".
     kind: ClassVar[str]
 
     @model_validator(mode="before")
@@ -214,15 +215,15 @@ class DrawnValue(FrozenConfig):
 
     @property
     def fields(self) -> dict[str, Any]:
-        """Every field (None where not set; a neuron value has no ``value``)
-        and every argument, by name, as the backends draw from them."""
+        """Every field (None where not set; a neuron or synapse value has no
+        ``value``) and every argument, by name, as the backends draw from them."""
         return {name: getattr(self, name, None) for name in DelayDistribution.model_fields} | self.model_extra
 
     @model_validator(mode="after")
     def _check_fields_fit(self):
         # Only a connection's weight or delay can come from a file, and only
         # its connection knows.
-        for problem in self.problems(from_file=False if self.kind == "neuron" else None):
+        for problem in self.problems(from_file=False if self.kind == "model" else None):
             raise ValueError(problem)
         return self
 
@@ -381,23 +382,23 @@ class DelayDistribution(DrawnValue):
     )
 
 
-class DrawnNeuronValue(DrawnValue):
+class DrawnModelValue(DrawnValue):
     """
-    A value drawn for every neuron from a ``distribution``: normal or
-    lognormal, with ``mean`` and ``std``; uniform, with ``min`` and ``max``;
-    or another name, which the simulator looks up (its own, e.g. NEST's
-    ``exponential``, or the project's), with its arguments as keys of their
-    own (``{distribution: exponential, beta: 2}``). Optional bounds, as for
-    a weight.
+    A value of a neuron or synapse model, drawn for every neuron or synapse
+    from a ``distribution``: normal or lognormal, with ``mean`` and ``std``;
+    uniform, with ``min`` and ``max``; or another name, which the simulator
+    looks up (its own, e.g. NEST's ``exponential``, or the project's), with
+    its arguments as keys of their own (``{distribution: exponential,
+    beta: 2}``). Optional bounds, as for a weight.
     """
 
-    kind: ClassVar[str] = "neuron"
+    kind: ClassVar[str] = "model"
 
     distribution: str = Field(
         examples=["normal"],
-        description="how each neuron's value is drawn: normal or lognormal, with mean and std; uniform, "
-        "with min and max; or another name, which the simulator looks up (its own, e.g. NEST's "
-        "exponential, or the project's), with its arguments as keys of their own (e.g. beta: 2)",
+        description="how each neuron's or synapse's value is drawn: normal or lognormal, with mean and "
+        "std; uniform, with min and max; or another name, which the simulator looks up (its own, e.g. "
+        "NEST's exponential, or the project's), with its arguments as keys of their own (e.g. beta: 2)",
     )
     mean: float | None = Field(
         default=None, examples=[-58.0], description="mean of the distribution the values are drawn from, "
@@ -418,4 +419,4 @@ class DrawnNeuronValue(DrawnValue):
     )
 
 
-PerNeuronValue = StrictInt | StrictFloat | DrawnNeuronValue
+PerNeuronValue = StrictInt | StrictFloat | DrawnModelValue

@@ -8,7 +8,7 @@ weight: {distribution: normal, mean: 87.8, std: 8.78, unit: pA}       # drawn pe
 delay:  {distribution: normal, mean: 1.5, std: 0.75, lower_bound: 0.1, bound_mode: redraw}
 ```
 
-The numbers are those of the values the simulator draws: `mean` and `std` are the mean and standard deviation of the weights themselves. A neuron parameter or initial state drawn for each neuron is written the same way, without `unit`: `V_m: {distribution: normal, mean: -58, std: 10}`.
+The numbers are those of the values the simulator draws: `mean` and `std` are the mean and standard deviation of the weights themselves. A neuron parameter or initial state drawn for each neuron, or a synapse parameter drawn for each synapse, is written the same way, without `unit`: `V_m: {distribution: normal, mean: -58, std: 10}`.
 
 | Field | What it is |
 |---|---|

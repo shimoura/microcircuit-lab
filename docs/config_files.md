@@ -107,8 +107,11 @@ synapses:
     # required · text · the simulator's synapse model name, e.g. static_synapse or
     #   stdp_synapse
     model: tsodyks2_synapse
-    # optional, default empty · mapping · parameters passed to that model as-is; the
-    #   backend validates them
+    # optional, default empty · mapping · parameters passed to that model as-is (not
+    #   weight and delay, which each connection gives); the backend validates them. A
+    #   value is a number, true or false, or drawn for every synapse, written as for a
+    #   neuron parameter (e.g. U: {distribution: normal, mean: 0.5, std: 0.1,
+    #   lower_bound: 0, upper_bound: 1, bound_mode: redraw})
     parameters:
       U: 0.5
       tau_rec: 800.0

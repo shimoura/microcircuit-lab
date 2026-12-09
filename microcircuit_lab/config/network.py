@@ -29,7 +29,7 @@ from microcircuit_lab.config.connection_table import (
 from microcircuit_lab.config.connectivity import ConnectivityFile
 from microcircuit_lab.config.distributions import (
     SHARED_DISTRIBUTIONS,
-    DrawnNeuronValue,
+    DrawnModelValue,
     not_shared_rows,
 )
 from microcircuit_lab.config.frozen_config import FrozenConfig
@@ -326,7 +326,7 @@ class NetworkConfig(FrozenConfig):
     def distributions_not_shared(self) -> list[DistributionUse]:
         """Every use of a distribution that is not shared: in the weights and
         delays of the connections (one per name and column), and in the
-        neuron values (one per value)."""
+        values of neuron and synapse models (one per value)."""
 
         numbers = ("value", "mean", "std", "min", "max")
         uses = []
@@ -348,20 +348,27 @@ class NetworkConfig(FrozenConfig):
                                         if where.any() and not (group == "weight" and key == "mean")),
                     redraw=bool((table[f"{group}.bound_mode"][rows] == "redraw").any()),
                 ))
-        for population in self.populations.values():
+        model_values = [
+            (f"{variable} of {population.name} ({file})", value)
+            for population in self.populations.values()
             for file, values in (("neurons.yaml", dict(population.neuron.parameters)),
-                                 ("populations.yaml", population.initial_state)):
-                for variable, value in values.items():
-                    if isinstance(value, DrawnNeuronValue) and value.distribution not in SHARED_DISTRIBUTIONS:
-                        given = frozenset(key for key in [*numbers, *value.model_extra]
-                                          if value.fields[key] is not None)
-                        uses.append(DistributionUse(
-                            where=f"{variable} of {population.name} ({file})",
-                            name=value.distribution,
-                            given=given,
-                            arguments=given,
-                            redraw=value.bound_mode == "redraw",
-                        ))
+                                 ("populations.yaml", population.initial_state))
+            for variable, value in values.items()
+        ] + [
+            (f"{variable} of {name} (synapses.yaml)", value)
+            for name, entry in self.synapses.items()
+            for variable, value in entry.parameters.items()
+        ]
+        for where, value in model_values:
+            if isinstance(value, DrawnModelValue) and value.distribution not in SHARED_DISTRIBUTIONS:
+                given = frozenset(key for key in [*numbers, *value.model_extra] if value.fields[key] is not None)
+                uses.append(DistributionUse(
+                    where=where,
+                    name=value.distribution,
+                    given=given,
+                    arguments=given,
+                    redraw=value.bound_mode == "redraw",
+                ))
         return uses
 
     def expected_weights(self) -> np.ndarray:

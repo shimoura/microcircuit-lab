@@ -17,7 +17,7 @@ import numpy as np
 from microcircuit_lab.backends import spikes
 from microcircuit_lab.backends.nest import distributions, spike_files
 from microcircuit_lab.config.connection_table import COLUMNS, given_arguments
-from microcircuit_lab.config.distributions import DelayDistribution, DrawnNeuronValue
+from microcircuit_lab.config.distributions import DelayDistribution, DrawnModelValue
 from microcircuit_lab.config.network import NetworkConfig
 from microcircuit_lab.config.populations import PopulationConfig
 from microcircuit_lab.config.simulation import SimulationConfig
@@ -79,6 +79,8 @@ class NestBackend:
         self.multimeters: dict[str, nest.NodeCollection] = {}
         self.stimulus_generators: list[tuple] = []
         self.cached_spikes: tuple[np.ndarray, np.ndarray] | None = None
+        #: The drawn parameters of each synapses.yaml entry, as NEST parameters.
+        self.drawn_synapse_parameters: dict[str, dict] = {}
 
     def version(self) -> str:
         return nest.__version__
@@ -238,30 +240,41 @@ class NestBackend:
                 continue
             nodes.set({
                 name: distributions.drawn_parameter(value.fields, self._functions)
-                if isinstance(value, DrawnNeuronValue) else value
+                if isinstance(value, DrawnModelValue) else value
                 for name, value in values.items()
             })
 
     def create_synapse_models(self) -> None:
         """
         Make each entry of synapses.yaml a NEST synapse model of that name,
-        a copy of its ``model`` with its ``parameters``.
+        a copy of its ``model`` with its fixed ``parameters``. The drawn ones
+        become NEST parameters, made once here and given in the ``syn_spec``
+        of every connection that names the entry (:meth:`synapse_spec`), so
+        that NEST draws them for every synapse.
         """
 
         for name, entry in self.network.synapses.items():
-            nest.CopyModel(entry.model, name, entry.parameters)
+            fixed = {key: value for key, value in entry.parameters.items() if not isinstance(value, DrawnModelValue)}
+            nest.CopyModel(entry.model, name, fixed)
+            self.drawn_synapse_parameters[name] = {
+                key: distributions.drawn_parameter(value.fields, self._functions)
+                for key, value in entry.parameters.items()
+                if isinstance(value, DrawnModelValue)
+            }
 
     def synapse_spec(self, weight, delay, synapse: str | None, target: str) -> dict:
         """
         The ``syn_spec`` of a connection onto the population ``target``: its
-        weight and delay (made by distributions.py), and its synapse model and
-        receptor port if it names a synapses.yaml entry. A port given by name
-        is looked up in the ``receptor_types`` of the target's neuron model.
+        weight and delay (made by distributions.py), and its synapse model,
+        drawn parameters and receptor port if it names a synapses.yaml entry.
+        A port given by name is looked up in the ``receptor_types`` of the
+        target's neuron model.
         """
 
         spec = {"weight": weight, "delay": delay}
         if synapse is not None:
             spec["synapse_model"] = synapse
+            spec |= self.drawn_synapse_parameters[synapse]
             receptor_port = self.network.receptor_port(synapse)
             if isinstance(receptor_port, str):
                 model = self.network.populations[target].neuron.model
