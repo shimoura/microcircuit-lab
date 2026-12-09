@@ -43,7 +43,6 @@ from microcircuit_lab.backends.brian2 import (
     models,
     recording,
 )
-from microcircuit_lab.backends.statistics import log_firing_rates
 from microcircuit_lab.config.connection_table import COLUMNS, given_arguments
 from microcircuit_lab.config.distributions import (
     DelayDistribution,
@@ -838,26 +837,6 @@ class Brian2Backend:
         )
         network.run(self.simulation_config.t_sim * b2.ms)
         self.cached_spikes = None
-
-    def print_statistics(self) -> None:
-        """
-        Print simple statistics.
-        """
-
-        logger.info("")
-        logger.info("Simulation statistics")
-        logger.info("---------------------")
-
-        if not self.spike_recorders:
-            return
-
-        log_firing_rates(
-            logger,
-            self.get_spike_events,
-            {name: pop.size for name, pop in self.network.populations.items()},
-            self.simulation_config.t_sim,
-        )
-
 
     def get_spike_events(self, population: str) -> dict:
         """

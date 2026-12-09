@@ -16,7 +16,6 @@ import numpy as np
 
 from microcircuit_lab.backends import spikes
 from microcircuit_lab.backends.nest import distributions, spike_files
-from microcircuit_lab.backends.statistics import log_firing_rates
 from microcircuit_lab.config.connection_table import COLUMNS, given_arguments
 from microcircuit_lab.config.distributions import DelayDistribution, DrawnNeuronValue
 from microcircuit_lab.config.network import NetworkConfig
@@ -573,25 +572,6 @@ class NestBackend:
 
         nest.Simulate(self.simulation_config.t_sim)
         self.cached_spikes = None
-
-    def print_statistics(self) -> None:
-        """
-        Print simple statistics.
-        """
-
-        logger.info("")
-        logger.info("Simulation statistics")
-        logger.info("---------------------")
-
-        if self.spike_recorder is None:
-            return
-
-        log_firing_rates(
-            logger,
-            self.get_spike_events,
-            {name: pop.size for name, pop in self.network.populations.items()},
-            self.simulation_config.t_sim,
-        )
 
     def _load_spikes(self) -> tuple[np.ndarray, np.ndarray]:
         """

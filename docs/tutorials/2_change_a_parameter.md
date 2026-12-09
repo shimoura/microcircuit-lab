@@ -31,9 +31,6 @@ microcircuit-lab run --network toy_less_input --simulation toy --analysis toy
 ```
 
 ```text title="Output"
-Simulation statistics
-E       N=  800  spikes=   3541  rate=   4.426 Hz
-I       N=  200  spikes=    920  rate=   4.600 Hz
 Run directory: output/toy_less_input/20261120_205144
 ```
 

@@ -297,7 +297,6 @@ def test_save_run_outputs_writes_config_and_metadata(tmp_path: Path) -> None:
     metadata = json.loads(metadata_path.read_text())
     assert metadata["network_name"] == "toy"
     assert metadata["populations"]["E"]["size"] == expected_size
-    assert metadata["populations"]["E"]["n_spikes"] > 0
 
 
 def test_variable_sample_size_and_populations(tmp_path: Path) -> None:

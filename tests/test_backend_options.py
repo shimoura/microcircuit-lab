@@ -51,9 +51,6 @@ class _FakeBackend:
     def simulate(self):
         pass
 
-    def print_statistics(self):
-        pass
-
     def get_population(self, name):
         # write_run_metadata() reads the first and last node IDs off this unconditionally;
         # the actual node IDs are irrelevant to what these tests check.

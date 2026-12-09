@@ -417,8 +417,8 @@ output:
   # optional, default false · true or false · false: each run gets its own
   #   <output_dir>/<timestamp> folder; true: every run writes into output_dir itself
   overwrite: false
-  # optional, default true · true or false · write metadata.json (versions, spike
-  #   counts, run times); needed with config.yaml to re-plot the run
+  # optional, default true · true or false · write metadata.json (versions, node IDs,
+  #   run times); needed with config.yaml to re-plot the run
   save_metadata: true
   # optional, default true · true or false · write config.yaml (the network and the
   #   simulation settings); needed to re-plot the run

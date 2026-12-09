@@ -86,7 +86,7 @@ With `--backend brian2`, the same parts become Brian2 objects (`backends/brian2/
 output/<name>/<timestamp>/
 ├── recordings/     spikes, written by the simulator
 ├── config.yaml     the network and the settings used
-├── metadata.json   versions, git commits, spike counts, run times
+├── metadata.json   versions, git commits, node IDs, run times
 └── plots/          step 4
 ```
 

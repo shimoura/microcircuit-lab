@@ -38,8 +38,6 @@ class SimulationBackend(Protocol):
 
     def simulate(self) -> None: ...
 
-    def print_statistics(self) -> None: ...
-
     # MPI processes (without MPI: one process, rank 0, nothing to wait for)
 
     def version(self) -> str | None:
