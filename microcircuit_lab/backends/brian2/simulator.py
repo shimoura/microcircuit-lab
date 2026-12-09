@@ -43,7 +43,6 @@ from microcircuit_lab.backends.brian2 import (
     models,
     recording,
 )
-from microcircuit_lab.backends.statistics import log_firing_rates
 from microcircuit_lab.config.connection_table import COLUMNS, given_arguments
 from microcircuit_lab.config.distributions import (
     DelayDistribution,
@@ -792,6 +791,14 @@ class Brian2Backend:
         first_id = self.first_ids[name]
         return np.arange(first_id, first_id + self.network.populations[name].size)
 
+    def node_id_range(self, name: str) -> tuple[int, int]:
+        """
+        The first and last node IDs of a population.
+        """
+
+        first_id = self.first_ids[name]
+        return first_id, first_id + self.network.populations[name].size - 1
+
     def create_spike_recorders(self) -> None:
         """
         Create one spike monitor per group.
@@ -839,34 +846,15 @@ class Brian2Backend:
         network.run(self.simulation_config.t_sim * b2.ms)
         self.cached_spikes = None
 
-    def print_statistics(self) -> None:
-        """
-        Print simple statistics.
-        """
-
-        logger.info("")
-        logger.info("Simulation statistics")
-        logger.info("---------------------")
-
-        if not self.spike_recorders:
-            return
-
-        log_firing_rates(
-            logger,
-            self.get_spike_events,
-            {name: pop.size for name, pop in self.network.populations.items()},
-            self.simulation_config.t_sim,
-        )
-
-
     def get_spike_events(self, population: str) -> dict:
         """
         Return spike events for one population as {"senders": ..., "times": ...}.
         """
 
         senders, times = recording.load_spikes(self)
-        node_ids = self.get_population(population)
-        return spikes.spikes_in_id_range(senders, times, int(node_ids[0]), int(node_ids[-1]))
+        first_id, last_id = self.node_id_range(population)
+        return spikes.spikes_in_id_range(senders, times, first_id, last_id)
+
     def save_recordings(self, run_dir: Path) -> list[Path]:
         """
         Write the spikes as ``recordings/spikes.csv`` and each recorded variable

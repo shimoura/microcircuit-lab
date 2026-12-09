@@ -30,14 +30,11 @@ microcircuit-lab run --network toy
 ```
 
 ```text title="Output"
-Simulation statistics
-E       N=  800  spikes=  15910  rate=  19.887 Hz
-I       N=  200  spikes=   4076  rate=  20.380 Hz
 Run directory: output/toy/20261120_205132
 Plots saved under: output/toy/20261120_205132/plots
 ```
 
-Two populations, 800 excitatory (E) and 200 inhibitory (I) neurons, fired about 20 times per second for 1 s of model time. NEST prints more lines while it works; they are left out here.
+It simulated 1 s of model time of two populations: 800 excitatory (E) and 200 inhibitory (I) neurons. NEST prints more lines while it works; they are left out here.
 
 ## The results
 
@@ -47,10 +44,12 @@ Each run gets a folder of its own, named after the time it started:
 recordings/     the spikes
 plots/          the plots below
 config.yaml     the network model and the settings, as simulated
-metadata.json   versions, run times, spike counts
+metadata.json   versions, run times, node IDs
 ```
 
 ![The four plots of a toy run: raster, firing rates, ISI CV, power spectrum](../images/toy_plots.png)
+
+Both populations fire about 20 times per second (the firing rates plot, top middle).
 
 - The plots, how to change them, and how to plot a run again: [Analysing a run](../analysis.md).
 - What the run folder holds, and how to read it in Python: [The run folder](../run-folder.md).

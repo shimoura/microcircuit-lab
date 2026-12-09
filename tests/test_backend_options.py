@@ -8,7 +8,6 @@ monkeypatching the `nest` name inside microcircuit_lab.backends.nest.simulator
 (a plain module, not the real nest package) instead of the real nest module.
 """
 
-import numpy as np
 import pytest
 
 import microcircuit_lab.backends.nest.simulator as nest_backend_module
@@ -51,13 +50,9 @@ class _FakeBackend:
     def simulate(self):
         pass
 
-    def print_statistics(self):
-        pass
-
-    def get_population(self, name):
-        # write_run_metadata() reads the first and last node IDs off this unconditionally;
-        # the actual node IDs are irrelevant to what these tests check.
-        return np.array([1])
+    def node_id_range(self, name):
+        # write_run_metadata() writes them; the values don't matter to these tests.
+        return 1, 1
 
     def get_spike_events(self, population):
         return {"senders": [], "times": []}

@@ -147,7 +147,7 @@ class OutputConfig(FrozenConfig):
     )
     save_metadata: bool = Field(
         default=True,
-        description="write metadata.json (versions, spike counts, run times); "
+        description="write metadata.json (versions, node IDs, run times); "
         "needed with config.yaml to re-plot the run",
     )
     save_config: bool = Field(

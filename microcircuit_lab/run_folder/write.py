@@ -266,31 +266,22 @@ def write_run_metadata(
 ) -> Path:
     """Write ``metadata.json``: the run's identity, the versions used, how
     long building the network and simulating it took (``build_time`` and
-    ``simulate_time``, in seconds) and the spike statistics of each population
-    (if spikes were recorded; ``mean_rate_hz`` is over the whole run).
+    ``simulate_time``, in seconds) and the size of each population.
 
     ``first_node_id`` and ``last_node_id`` give the node IDs of each population,
     which are one contiguous block. :func:`~microcircuit_lab.run_folder.read.read_run` uses
     them to read a saved run without simulating it again.
     """
 
-    t_sim_s = simulation_config.t_sim / 1000.0
     populations = {}
 
     for pop_name, pop_cfg in network.populations.items():
-        node_ids = backend.get_population(pop_name).tolist()
-        stats = {
+        first_id, last_id = backend.node_id_range(pop_name)
+        populations[pop_name] = {
             "size": pop_cfg.size,
-            "first_node_id": int(node_ids[0]),
-            "last_node_id": int(node_ids[-1]),
+            "first_node_id": first_id,
+            "last_node_id": last_id,
         }
-
-        if simulation_config.recording.spike_recording:
-            n_spikes = len(backend.get_spike_events(pop_name)["times"])
-            stats["n_spikes"] = n_spikes
-            stats["mean_rate_hz"] = (n_spikes / (pop_cfg.size * t_sim_s)) if pop_cfg.size else 0.0
-
-        populations[pop_name] = stats
 
     metadata = {
         "network_name": network_name,

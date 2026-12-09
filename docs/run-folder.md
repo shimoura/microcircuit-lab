@@ -9,7 +9,7 @@ output/<network>/<timestamp>/
 ├── measures/            optional: analysis results kept for re-plotting (firing_rates.npz, ...)
 ├── final_connections/   optional: every synapse at the end of the run (below)
 ├── config.yaml          the network and the simulation settings used
-└── metadata.json        versions (core, simulator, Python), git commits, MPI processes, run times, spike counts
+└── metadata.json        versions (core, simulator, Python), git commits, MPI processes, run times, node IDs
 ```
 
 `config.yaml` and `metadata.json` are enough to know, years later, what was simulated and with which code.
@@ -32,7 +32,7 @@ trace = run.recording("V_m")     # trace.senders, trace.times (ms), trace.values
 run.reference                    # the reference rates, or None
 run.network                      # the whole network as simulated (config.yaml), read when first used
 run.simulation                   # the simulation settings (config.yaml), e.g. run.simulation.t_sim
-run.metadata                     # metadata.json as a dict: simulator, seed, run times, spike counts
+run.metadata                     # metadata.json as a dict: simulator, seed, run times, node IDs
 run.folder                       # the run folder, a pathlib.Path
 ```
 
@@ -83,7 +83,7 @@ The run folder is plain files, so any language can read it:
 
 | File | What it holds |
 |---|---|
-| `metadata.json` → `populations` | per population: `size`, `first_node_id`, `last_node_id` (one block of node IDs), `n_spikes` and `mean_rate_hz` over the whole run (the plots use the analysis window) |
+| `metadata.json` → `populations` | per population: `size`, `first_node_id`, `last_node_id` (one block of node IDs) |
 | `metadata.json` → `build_time_s`, `simulate_time_s` | seconds spent building the network and simulating it |
 | `recordings/spikes-*.dat` (NEST) | tab-separated `sender`, `time_ms`, after `#` comment lines; one file per thread |
 | `recordings/spikes.csv` (Brian2) | `sender,time_ms` |

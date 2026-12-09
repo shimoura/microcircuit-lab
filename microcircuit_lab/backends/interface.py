@@ -38,8 +38,6 @@ class SimulationBackend(Protocol):
 
     def simulate(self) -> None: ...
 
-    def print_statistics(self) -> None: ...
-
     # MPI processes (without MPI: one process, rank 0, nothing to wait for)
 
     def version(self) -> str | None:
@@ -57,6 +55,10 @@ class SimulationBackend(Protocol):
     # Results
 
     def get_population(self, name: str) -> Any: ...
+
+    def node_id_range(self, name: str) -> tuple[int, int]:
+        """The first and last node IDs of a population (one block of node IDs)."""
+        ...
 
     def get_spike_events(self, population: str) -> dict: ...
 

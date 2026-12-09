@@ -66,8 +66,8 @@ class Run:
     simulation : SimulationConfig
         The simulation settings (from ``config.yaml``).
     metadata : dict
-        The content of ``metadata.json``: the simulator, the seed, the spike
-        statistics of each population, the run times.
+        The content of ``metadata.json``: the simulator, the seed, the node
+        IDs of each population, the run times.
     """
 
     def __init__(self, folder: Path, saved: dict, metadata: dict) -> None:

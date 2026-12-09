@@ -16,7 +16,6 @@ import numpy as np
 
 from microcircuit_lab.backends import spikes
 from microcircuit_lab.backends.nest import distributions, spike_files
-from microcircuit_lab.backends.statistics import log_firing_rates
 from microcircuit_lab.config.connection_table import COLUMNS, given_arguments
 from microcircuit_lab.config.distributions import DelayDistribution, DrawnNeuronValue
 from microcircuit_lab.config.network import NetworkConfig
@@ -234,6 +233,9 @@ class NestBackend:
                 "but neurons.yaml sets it (or a builder added a constant current to it)."
             )
         for values in (parameters, pop_cfg.initial_state):
+            # NEST reads every neuron's status even for an empty set: about 3 GB per million neurons.
+            if not values:
+                continue
             nodes.set({
                 name: distributions.drawn_parameter(value.fields, self._functions)
                 if isinstance(value, DrawnNeuronValue) else value
@@ -409,6 +411,15 @@ class NestBackend:
 
         return self.populations[name]
 
+    def node_id_range(self, name: str) -> tuple[int, int]:
+        """
+        The first and last node IDs of a population. Read from its first and
+        last node only: ``NodeCollection.tolist()`` reads every neuron's status.
+        """
+
+        nodes = self.populations[name]
+        return nodes[0].global_id, nodes[-1].global_id
+
     def create_spike_recorders(self) -> None:
         """
         Create one shared spike recorder for all populations.
@@ -574,25 +585,6 @@ class NestBackend:
         nest.Simulate(self.simulation_config.t_sim)
         self.cached_spikes = None
 
-    def print_statistics(self) -> None:
-        """
-        Print simple statistics.
-        """
-
-        logger.info("")
-        logger.info("Simulation statistics")
-        logger.info("---------------------")
-
-        if self.spike_recorder is None:
-            return
-
-        log_firing_rates(
-            logger,
-            self.get_spike_events,
-            {name: pop.size for name, pop in self.network.populations.items()},
-            self.simulation_config.t_sim,
-        )
-
     def _load_spikes(self) -> tuple[np.ndarray, np.ndarray]:
         """
         All spikes of the run as (senders, times), sorted by sender: read from
@@ -633,8 +625,8 @@ class NestBackend:
         """
 
         senders, times = self._load_spikes()
-        node_ids = self.get_population(population).tolist()
-        return spikes.spikes_in_id_range(senders, times, int(node_ids[0]), int(node_ids[-1]))
+        first_id, last_id = self.node_id_range(population)
+        return spikes.spikes_in_id_range(senders, times, first_id, last_id)
 
     def save_recordings(self, run_dir: Path) -> list[Path]:
         """

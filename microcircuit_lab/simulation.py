@@ -162,8 +162,6 @@ class Simulation:
         if not self.is_main_process:
             return
 
-        self.backend.print_statistics()
-
         save_run_outputs(
             run_dir=self.output_dir,
             network=self.network,
