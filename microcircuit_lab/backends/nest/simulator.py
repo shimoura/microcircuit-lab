@@ -8,6 +8,7 @@ NEST's spike files are read in ``spike_files.py``, which does not import NEST.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -301,7 +302,9 @@ class NestBackend:
     def create_connections(self) -> None:
         """
         Connect populations according to the connectivity configuration:
-        one ``nest.Connect`` per row of the connection table.
+        one ``nest.Connect`` per row of the connection table, or one per
+        ``same_pairs`` label for the rows that give it (with
+        ``nest.CollocatedSynapses``: the same pairs, one synapse of each row).
         """
 
         logger.info("Creating recurrent connections:")
@@ -322,6 +325,10 @@ class NestBackend:
 
         table = self.network.connections
         rows_per_piece = 100_000
+        # The rows of one same_pairs label are connected together once their
+        # last row is reached: the syn_spec of each waits here until then.
+        rows_left = Counter(label for label in table["same_pairs"].tolist() if label is not None)
+        waiting: dict[str, list[dict]] = {}
 
         for start in range(0, len(table), rows_per_piece):
             stop = min(start + rows_per_piece, len(table))
@@ -372,16 +379,25 @@ class NestBackend:
                     if column[option][i] is not None:
                         conn_spec[option] = bool(column[option][i])
 
+                syn_spec = self.synapse_spec(weight, delay, synapse, target)
+                label = column["same_pairs"][i]
+                if label is not None:
+                    waiting.setdefault(label, []).append(syn_spec)
+                    rows_left[label] -= 1
+                    if rows_left[label] > 0:
+                        continue
+                    syn_spec = nest.CollocatedSynapses(*waiting.pop(label))
                 try:
                     nest.Connect(
                         self.populations[source],
                         self.populations[target],
                         conn_spec=conn_spec,
-                        syn_spec=self.synapse_spec(weight, delay, synapse, target),
+                        syn_spec=syn_spec,
                     )
                 except nest.NESTError as error:
                     # NEST's message does not say which connection it is about.
-                    error.add_note(f"While connecting connections.{start + i} ({source} -> {target}).")
+                    rows = f"connections.{start + i}" + (f" and the other rows of same_pairs {label!r}" if label is not None else "")
+                    error.add_note(f"While connecting {rows} ({source} -> {target}).")
                     raise
 
     def final_connections(self, rows: list[int]) -> dict[int, SynapseList]:

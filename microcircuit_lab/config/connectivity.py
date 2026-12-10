@@ -120,6 +120,13 @@ class ConnectionConfig(FrozenConfig):
         examples=["depressing"],
         description="name of an entry in synapses.yaml; omit for the default synapse",
     )
+    same_pairs: str | None = Field(
+        default=None,
+        examples=["E->E"],
+        description="a label: the rows with the same label are made together, on the same neuron pairs, each "
+        "with its own synapse, weight and delay (e.g. an AMPA and an NMDA synapse on every pair). They need "
+        "the same source, target, rule, number and rule arguments; omit to draw the row's own pairs",
+    )
     weight: WeightDistribution = Field(
         description="weight of each synapse; with rule: from_file, only its unit (the file gives the weights)"
     )

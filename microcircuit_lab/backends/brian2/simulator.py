@@ -277,6 +277,7 @@ class Brian2Backend:
         checks.check_models_exist(self)
         checks.check_drawn_synapse_values(self)
         checks.check_rules_exist(self)
+        checks.check_same_pairs(self)
         checks.check_distributions(self)
         checks.check_rule_arguments(self)
         checks.check_multapses(self)

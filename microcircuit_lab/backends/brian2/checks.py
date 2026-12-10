@@ -52,6 +52,18 @@ def check_drawn_synapse_values(backend: Brian2Backend) -> None:
                 )
 
 
+def check_same_pairs(backend: Brian2Backend) -> None:
+    """Raise if rows are to be made on the same pairs (``same_pairs``)."""
+
+    rows = np.flatnonzero(~is_unset(backend.network.connections["same_pairs"]))
+    if rows.size:
+        raise ValueError(
+            f"connections.{rows[0]}.same_pairs: rows made on the same pairs aren't implemented yet on Brian2. "
+            "A workaround: draw the pairs in a builder and give each of those rows rule from_file, with the "
+            "same pairs in their files."
+        )
+
+
 def check_rules_exist(backend: Brian2Backend) -> None:
     """Raise if a connection names a project rule that is not defined."""
 

@@ -44,6 +44,7 @@ connections:
 ```
 
 - A pair can have one entry per synapse, as here. A background input or a Poisson stimulus can name a synapse too.
+- Each entry draws its own neuron pairs. To put both synapses on the same pairs, give the entries one label (any text), `same_pairs: E->E`; they need the same source, target, rule and number. On Brian2 this isn't implemented yet: give the entries `rule: from_file` with the same pairs in their files.
 - A port can also be a name (`receptor_port: AMPA`): NEST looks it up in the target model's `receptor_types` (e.g. `ht_neuron`); Brian2 takes it as the variable the connection adds to.
 - A neuron with several ports (e.g. `iaf_psc_exp_multisynapse`) takes its time constants as a list, `tau_syn: [0.5, 100.0]`. It may have no default port, so its background input needs a `synapse` too.
 - Scaling compensates lost input for weights in pA on the default port; other ports and units aren't implemented yet and stop with an error ([Scaling a network model](scaling.md)). With a plastic synapse, it uses the initial weights.
