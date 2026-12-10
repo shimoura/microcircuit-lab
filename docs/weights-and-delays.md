@@ -81,3 +81,20 @@ weight: {distribution: erlang2, beta: 20, mean: 40, unit: pA}
 ```
 
 NEST combines parameters with `+ - * /`, `nest.math` (`exp`, `sin`, `cos`, `min`, `max`, `redraw`) and `nest.logic.conditional`; it has no `log`, `pow` or `abs`. With Brian2: [Distributions of your own](brian2.md#distributions-of-your-own-optional).
+
+To draw one of a few values, each with its chance (e.g. U is 0.1 for 20 % of the synapses, 0.5 for 30 % and 0.9 for 50 %), combine `nest.logic.conditional` with uniform draws. NEST draws a parameter again wherever it appears, so give each comparison its own uniform. The second one picks among the synapses that aren't 0.1, where 0.5 has the chance 0.3 / 0.8:
+
+```python
+# extensions/nest/distributions.py
+def three_values(a, b, c, p_a, p_b):
+    # Among the draws that are not a, b has the chance p_b / (1 - p_a).
+    first, second = nest.random.uniform(), nest.random.uniform()
+    return nest.logic.conditional(first < p_a, a, nest.logic.conditional(second < p_b / (1 - p_a), b, c))
+```
+
+```yaml
+# synapses.yaml: U is 0.1, 0.5 or 0.9, with the chances 0.2, 0.3 and 0.5
+depressing:
+  model: tsodyks2_synapse
+  parameters: {U: {distribution: three_values, a: 0.1, b: 0.5, c: 0.9, p_a: 0.2, p_b: 0.3}}
+```
