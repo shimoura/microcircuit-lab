@@ -27,7 +27,6 @@ from microcircuit_lab.config.connection_table import (
     to_connection_table,
 )
 from microcircuit_lab.config.connectivity import (
-    POPULATION_SEPARATOR,
     ConnectivityFile,
     population_names,
 )
@@ -175,10 +174,6 @@ class NetworkConfig(FrozenConfig):
 
     @model_validator(mode="after")
     def _check_populations_exist(self) -> NetworkConfig:
-        named = [name for name in self.populations if POPULATION_SEPARATOR in name]
-        if named:
-            raise ValueError(f"Population name {named[0]!r}: a name has no {POPULATION_SEPARATOR!r}, which joins "
-                             "several sources or targets of a connection in connections.csv.")
         _, sources, targets = self.connections.population_pairs()
         for role, names in (("source", sources), ("target", targets)):
             unknown = sorted(set(names.tolist()) - set(self.populations))

@@ -591,8 +591,9 @@ def _same_pairs_problems(columns: dict[str, np.ndarray]) -> list[str]:
         return []
     problems = []
     # The first row of each label, for every labelled row.
-    _, first, label = np.unique(columns["same_pairs"][labelled].astype(str), return_index=True, return_inverse=True)
-    first_row = labelled[first][label]
+    _, first, label_number = np.unique(columns["same_pairs"][labelled].astype(str), return_index=True,
+                                       return_inverse=True)
+    first_row = labelled[first][label_number]
     rule_arguments = [column for column in columns if column not in COLUMNS and "." not in column]
     for column in ("source", "target", "rule", "number", "allow_autapses", "allow_multapses", *rule_arguments):
         here, there = columns[column][labelled], columns[column][first_row]

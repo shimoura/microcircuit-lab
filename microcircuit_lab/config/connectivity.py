@@ -168,7 +168,7 @@ class ConnectionConfig(FrozenConfig):
 
     @field_validator("source", "target")
     @classmethod
-    def _check_lists(cls, value, info):
+    def _check_population_lists(cls, value, info):
         names = [value] if isinstance(value, str) else value
         if any(POPULATION_SEPARATOR in name for name in names):
             raise ValueError(f"a population name has no {POPULATION_SEPARATOR!r}; write several populations as "
