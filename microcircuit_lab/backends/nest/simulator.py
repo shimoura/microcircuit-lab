@@ -8,6 +8,7 @@ NEST's spike files are read in ``spike_files.py``, which does not import NEST.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -17,7 +18,7 @@ import numpy as np
 from microcircuit_lab.backends import spikes
 from microcircuit_lab.backends.nest import distributions, spike_files
 from microcircuit_lab.config.connection_table import COLUMNS, given_arguments
-from microcircuit_lab.config.distributions import DelayDistribution, DrawnNeuronValue
+from microcircuit_lab.config.distributions import DelayDistribution, DrawnModelValue
 from microcircuit_lab.config.network import NetworkConfig
 from microcircuit_lab.config.populations import PopulationConfig
 from microcircuit_lab.config.simulation import SimulationConfig
@@ -79,6 +80,8 @@ class NestBackend:
         self.multimeters: dict[str, nest.NodeCollection] = {}
         self.stimulus_generators: list[tuple] = []
         self.cached_spikes: tuple[np.ndarray, np.ndarray] | None = None
+        #: The drawn parameters of each synapses.yaml entry, as NEST parameters.
+        self.drawn_synapse_parameters: dict[str, dict] = {}
 
     def version(self) -> str:
         return nest.__version__
@@ -238,30 +241,41 @@ class NestBackend:
                 continue
             nodes.set({
                 name: distributions.drawn_parameter(value.fields, self._functions)
-                if isinstance(value, DrawnNeuronValue) else value
+                if isinstance(value, DrawnModelValue) else value
                 for name, value in values.items()
             })
 
     def create_synapse_models(self) -> None:
         """
         Make each entry of synapses.yaml a NEST synapse model of that name,
-        a copy of its ``model`` with its ``parameters``.
+        a copy of its ``model`` with its fixed ``parameters``. The drawn ones
+        become NEST parameters, made once here and given in the ``syn_spec``
+        of every connection that names the entry (:meth:`synapse_spec`), so
+        that NEST draws them for every synapse.
         """
 
         for name, entry in self.network.synapses.items():
-            nest.CopyModel(entry.model, name, entry.parameters)
+            fixed = {key: value for key, value in entry.parameters.items() if not isinstance(value, DrawnModelValue)}
+            nest.CopyModel(entry.model, name, fixed)
+            self.drawn_synapse_parameters[name] = {
+                key: distributions.drawn_parameter(value.fields, self._functions)
+                for key, value in entry.parameters.items()
+                if isinstance(value, DrawnModelValue)
+            }
 
     def synapse_spec(self, weight, delay, synapse: str | None, target: str) -> dict:
         """
         The ``syn_spec`` of a connection onto the population ``target``: its
-        weight and delay (made by distributions.py), and its synapse model and
-        receptor port if it names a synapses.yaml entry. A port given by name
-        is looked up in the ``receptor_types`` of the target's neuron model.
+        weight and delay (made by distributions.py), and its synapse model,
+        drawn parameters and receptor port if it names a synapses.yaml entry.
+        A port given by name is looked up in the ``receptor_types`` of the
+        target's neuron model.
         """
 
         spec = {"weight": weight, "delay": delay}
         if synapse is not None:
             spec["synapse_model"] = synapse
+            spec |= self.drawn_synapse_parameters[synapse]
             receptor_port = self.network.receptor_port(synapse)
             if isinstance(receptor_port, str):
                 model = self.network.populations[target].neuron.model
@@ -288,7 +302,9 @@ class NestBackend:
     def create_connections(self) -> None:
         """
         Connect populations according to the connectivity configuration:
-        one ``nest.Connect`` per row of the connection table.
+        one ``nest.Connect`` per row of the connection table, or one per
+        ``same_pairs`` label for the rows that give it (with
+        ``nest.CollocatedSynapses``: the same pairs, one synapse of each row).
         """
 
         logger.info("Creating recurrent connections:")
@@ -309,6 +325,10 @@ class NestBackend:
 
         table = self.network.connections
         rows_per_piece = 100_000
+        # The rows of one same_pairs label are connected together once their
+        # last row is reached: the syn_spec of each waits here until then.
+        rows_left = Counter(label for label in table["same_pairs"].tolist() if label is not None)
+        waiting: dict[str, list[dict]] = {}
 
         for start in range(0, len(table), rows_per_piece):
             stop = min(start + rows_per_piece, len(table))
@@ -359,16 +379,25 @@ class NestBackend:
                     if column[option][i] is not None:
                         conn_spec[option] = bool(column[option][i])
 
+                syn_spec = self.synapse_spec(weight, delay, synapse, target)
+                label = column["same_pairs"][i]
+                if label is not None:
+                    waiting.setdefault(label, []).append(syn_spec)
+                    rows_left[label] -= 1
+                    if rows_left[label] > 0:
+                        continue
+                    syn_spec = nest.CollocatedSynapses(*waiting.pop(label))
                 try:
                     nest.Connect(
                         self.populations[source],
                         self.populations[target],
                         conn_spec=conn_spec,
-                        syn_spec=self.synapse_spec(weight, delay, synapse, target),
+                        syn_spec=syn_spec,
                     )
                 except nest.NESTError as error:
                     # NEST's message does not say which connection it is about.
-                    error.add_note(f"While connecting connections.{start + i} ({source} -> {target}).")
+                    rows = f"connections.{start + i}" + (f" and the other rows of same_pairs {label!r}" if label is not None else "")
+                    error.add_note(f"While connecting {rows} ({source} -> {target}).")
                     raise
 
     def final_connections(self, rows: list[int]) -> dict[int, SynapseList]:

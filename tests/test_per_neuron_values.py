@@ -1,4 +1,4 @@
-"""Neuron parameters and initial states drawn separately for every neuron."""
+"""Neuron parameters, initial states and synapse parameters drawn separately for every neuron or synapse."""
 
 import nest
 import numpy as np
@@ -11,6 +11,7 @@ from microcircuit_lab.config.network import NetworkConfig
 from microcircuit_lab.config.neurons import NeuronConfig, NeuronParams
 from microcircuit_lab.config.populations import PopulationConfig
 from microcircuit_lab.config.simulation import SimulationConfig
+from microcircuit_lab.config.synapses import SynapseEntry
 
 
 def erlang2(beta):
@@ -18,7 +19,7 @@ def erlang2(beta):
     return nest.random.exponential(beta=beta) + nest.random.exponential(beta=beta)
 
 
-def _network(C_m, V_m=None, weight=None) -> NetworkConfig:
+def _network(C_m, V_m=None, weight=None, synapse=None) -> NetworkConfig:
     neuron = NeuronConfig(
         name="n",
         model="iaf_psc_exp",
@@ -43,11 +44,13 @@ def _network(C_m, V_m=None, weight=None) -> NetworkConfig:
         n_synapses=1000,
         weight=weight or WeightDistribution(value=0.1, unit="pA"),
         delay=DelayDistribution(value=1.0),
+        synapse=None if synapse is None else "stp",
     )
     return NetworkConfig(
         populations={"E": population},
         connections=[connection],
         poisson_background={},
+        synapses={} if synapse is None else {"stp": synapse},
     )
 
 
@@ -105,6 +108,20 @@ def test_a_project_distribution_draws_neuron_values_and_weights() -> None:
     # erlang2 has mean 2 beta and standard deviation sqrt(2) beta.
     assert abs(C_m.mean() - 200.0) < 30.0 and abs(C_m.std() - 141.0) < 30.0
     assert abs(weights.mean() - 4.0) < 0.3
+    nest.ResetKernel()
+
+
+def test_a_synapse_parameter_is_drawn_for_every_synapse() -> None:
+    U = {"distribution": "normal", "mean": 0.25, "std": 0.13, "lower_bound": 0.0, "upper_bound": 1.0,
+         "bound_mode": "redraw"}
+    synapse = SynapseEntry(model="tsodyks2_synapse", parameters={"U": U, "tau_rec": 100.0})
+    backend = NestBackend(_network(C_m=250.0, synapse=synapse), SimulationConfig(print_time=False))
+    backend.build()
+    nodes = backend.get_population("E")
+    connections = nest.GetConnections(nodes, nodes)
+    U, tau_rec = np.array(connections.get("U")), np.array(connections.get("tau_rec"))
+    assert U.min() >= 0.0 and U.max() <= 1.0 and abs(U.mean() - 0.25) < 0.03 and U.std() > 0.1
+    assert set(tau_rec) == {100.0}
     nest.ResetKernel()
 
 

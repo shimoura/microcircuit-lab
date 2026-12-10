@@ -11,11 +11,12 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+import brian2 as b2
 import numpy as np
 
 from microcircuit_lab.backends.brian2 import models
 from microcircuit_lab.config.connectivity import SHARED_RULES
-from microcircuit_lab.config.distributions import is_unset
+from microcircuit_lab.config.distributions import DrawnModelValue, is_unset
 from microcircuit_lab.config.stimuli import DcStimulusConfig
 
 if TYPE_CHECKING:
@@ -34,6 +35,33 @@ def check_models_exist(backend: Brian2Backend) -> None:
         backend.neuron_model(population)
     for synapse in backend.network.synapses:
         backend.synapse_model(synapse)
+
+
+def check_drawn_synapse_values(backend: Brian2Backend) -> None:
+    """Raise if a synapse parameter drawn for every synapse is a ``shared``
+    variable of its Brian2 model: Brian2 would set one value for all."""
+
+    for name, entry in backend.network.synapses.items():
+        model = backend.synapse_model(name)
+        equations = b2.Equations(model.model)
+        for variable, value in entry.parameters.items():
+            if isinstance(value, DrawnModelValue) and variable in equations.names and "shared" in equations[variable].flags:
+                raise ValueError(
+                    f"{variable} of {name} (synapses.yaml) is drawn for every synapse, but its Brian2 model "
+                    f"{model.name!r} shares it among all synapses, so it can't differ between them."
+                )
+
+
+def check_same_pairs(backend: Brian2Backend) -> None:
+    """Raise if rows are to be made on the same pairs (``same_pairs``)."""
+
+    rows = np.flatnonzero(~is_unset(backend.network.connections["same_pairs"]))
+    if rows.size:
+        raise ValueError(
+            f"connections.{rows[0]}.same_pairs: rows made on the same pairs aren't implemented yet on Brian2. "
+            "A workaround: draw the pairs in a builder and give each of those rows rule from_file, with the "
+            "same pairs in their files."
+        )
 
 
 def check_rules_exist(backend: Brian2Backend) -> None:

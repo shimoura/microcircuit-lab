@@ -492,6 +492,17 @@ def test_stdp_changes_the_weights_when_both_neurons_spike() -> None:
     assert not np.allclose(after, before)
 
 
+def test_a_synapse_parameter_is_drawn_for_every_synapse() -> None:
+    w_max = {"distribution": "normal", "mean": 10.0, "std": 3.0, "lower_bound": 8.0, "upper_bound": 12.0,
+             "bound_mode": "redraw"}
+    backend = _backend(_synapse_network("pacemaker", "stdp", {"w_max": w_max}), extensions=[__name__])
+    backend.build()
+    import brian2 as b2
+
+    w_max = backend.synapses[0].w_max[:] / b2.mV
+    assert w_max.min() >= 8.0 and w_max.max() <= 12.0 and w_max.std() > 0.5
+
+
 def test_extra_pathway_has_its_own_delay() -> None:
     network = _synapse_network("pacemaker", "two_pathways", {"delay_slow": 7.0}, delay=2.0)
     backend = _backend(network, extensions=[__name__])

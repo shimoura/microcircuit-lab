@@ -352,6 +352,20 @@ def test_receptor_ports(caplog):
     assert all(p.neuron.parameters.I_e is None for p in scaled.populations.values())
 
 
+def test_rows_with_one_same_pairs_label_share_their_pairs():
+    synapses = {"ampa": SynapseEntry(model="static_synapse"), "nmda": SynapseEntry(model="static_synapse")}
+    rows = [_connection(n_synapses=300, weight=weight, synapse=synapse, same_pairs="S->T")
+            for weight, synapse in ((10.0, "ampa"), (20.0, "nmda"))]
+    backend, _ = _built_connections(_network(rows, synapses))
+    source, target = backend.get_population("S"), backend.get_population("T")
+    ampa, nmda = (nest.GetConnections(source, target, synapse_model=name).get(["source", "target", "weight"])
+                  for name in ("ampa", "nmda"))
+    assert len(ampa["source"]) == 300
+    assert sorted(zip(ampa["source"], ampa["target"])) == sorted(zip(nmda["source"], nmda["target"]))
+    assert set(ampa["weight"]) == {10.0} and set(nmda["weight"]) == {20.0}
+    nest.ResetKernel()
+
+
 def test_receptor_port_by_name():
     # ht_neuron has named receptors and no I_e, which is left unset here.
     ht = NeuronConfig(name="ht", model="ht_neuron", parameters=NeuronParams())
@@ -371,6 +385,8 @@ def test_receptor_port_by_name():
     synapses = {"named": SynapseEntry(model="static_synapse", receptor_port="NMDAR")}
     network = _network([_connection(n_synapses=10, synapse="named")], synapses, target_neuron=ht)
     backend = NestBackend(network, SimulationConfig(print_time=False))
+    # synapse_spec reads each entry's drawn parameters, which build() makes here first.
+    backend.create_synapse_models()
     with pytest.raises(ValueError, match="receptor_port 'NMDAR'.*'ht_neuron' of 'T' has the receptor types"):
         backend.synapse_spec(1.0, 1.0, "named", "T")
     # S is iaf_psc_exp, which has no receptor types

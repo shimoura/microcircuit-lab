@@ -107,8 +107,11 @@ synapses:
     # required · text · the simulator's synapse model name, e.g. static_synapse or
     #   stdp_synapse
     model: tsodyks2_synapse
-    # optional, default empty · mapping · parameters passed to that model as-is; the
-    #   backend validates them
+    # optional, default empty · mapping · parameters passed to that model as-is (not
+    #   weight and delay, which each connection gives); the backend validates them. A
+    #   value is a number, true or false, or drawn for every synapse, written as for a
+    #   neuron parameter (e.g. U: {distribution: normal, mean: 0.5, std: 0.1,
+    #   lower_bound: 0, upper_bound: 1, bound_mode: redraw})
     parameters:
       U: 0.5
       tau_rec: 800.0
@@ -159,6 +162,11 @@ connections:
     allow_multapses:
     # optional · text · name of an entry in synapses.yaml; omit for the default synapse
     synapse: depressing
+    # optional · text · a label: the rows with the same label are made together, on the
+    #   same neuron pairs, each with its own synapse, weight and delay (e.g. an AMPA and
+    #   an NMDA synapse on every pair). They need the same source, target, rule, number
+    #   and rule arguments; omit to draw the row's own pairs
+    same_pairs: E->E
     # required · weight of each synapse; with rule: from_file, only its unit (the file
     #   gives the weights)
     weight:

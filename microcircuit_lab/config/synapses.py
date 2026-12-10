@@ -19,6 +19,7 @@ from pydantic import (
     field_validator,
 )
 
+from microcircuit_lab.config.distributions import DrawnModelValue
 from microcircuit_lab.config.frozen_config import FrozenConfig
 
 
@@ -38,10 +39,14 @@ class SynapseEntry(FrozenConfig):
         examples=["tsodyks2_synapse"],
         description="the simulator's synapse model name, e.g. static_synapse or stdp_synapse",
     )
-    parameters: dict[str, StrictInt | StrictFloat | StrictBool] = Field(
+    parameters: dict[str, StrictInt | StrictFloat | StrictBool | DrawnModelValue] = Field(
         default_factory=dict,
         examples=[{"U": 0.5, "tau_rec": 800.0}],
-        description="parameters passed to that model as-is; the backend validates them",
+        description="parameters passed to that model as-is (not weight and delay, which each connection "
+        "gives); the backend validates them. A value is a "
+        "number, true or false, or drawn for every synapse, written as for a neuron parameter "
+        "(e.g. U: {distribution: normal, mean: 0.5, std: 0.1, lower_bound: 0, upper_bound: 1, "
+        "bound_mode: redraw})",
     )
     receptor_port: (
         Annotated[StrictInt, Field(ge=1)] | Annotated[StrictStr, Field(min_length=1)] | None
@@ -52,6 +57,18 @@ class SynapseEntry(FrozenConfig):
         "multisynapse model) or a name the target's model defines; omit for the default port "
         "(0). The scaling compensation is only computed for the default port",
     )
+
+    @field_validator("parameters")
+    @classmethod
+    def _no_weight_or_delay(cls, parameters: dict) -> dict:
+        # Each connection, background input and stimulus gives its own; here they would be ignored or win silently.
+        for name in ("weight", "delay"):
+            if name in parameters:
+                raise ValueError(
+                    f"{name} is given by each connection (connectivity.yaml), background input or stimulus, "
+                    "not in synapses.yaml"
+                )
+        return parameters
 
     @field_validator("receptor_port")
     @classmethod

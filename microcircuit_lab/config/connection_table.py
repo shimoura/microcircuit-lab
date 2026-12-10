@@ -73,6 +73,7 @@ COLUMNS = {
     "allow_autapses": "yes/no",
     "allow_multapses": "yes/no",
     "synapse": "text",
+    "same_pairs": "text",
     "file": "text",
     # Every field of a weight (with its unit) and of a delay: text or a number.
     **{f"weight.{name}": _drawn_kind(name) for name in DelayDistribution.model_fields},
@@ -458,8 +459,10 @@ def _check_columns(columns: dict[str, np.ndarray], which: Iterable[str]) -> None
             rows = np.flatnonzero(columns["rule"] == rule)
             if rows.size:
                 problems += _problems(name, columns["number"][rows], _checker(name, required=True), rows)
-    if {"rule", "number", "file"} & set(which):
+    if {"rule", "number", "file", "same_pairs"} & set(which):
         problems += _rule_problems(columns)
+    # Without a same_pairs label, this returns at once.
+    problems += _same_pairs_problems(columns)
     for group in ("weight", "delay"):
         if any(column.startswith(f"{group}.") for column in which):
             fields = {name: columns[f"{group}.{name}"] for name in DelayDistribution.model_fields}
@@ -495,11 +498,35 @@ def _rule_problems(columns: dict[str, np.ndarray]) -> list[str]:
             i = int(np.flatnonzero(rows)[0])
             problems.append(f"connections.{i}.{column}: rule {columns['rule'][i]!r} takes its number in "
                             "the column 'number'")
-    for column in ("allow_autapses", "allow_multapses", *rule_arguments):
+    for column in ("allow_autapses", "allow_multapses", "same_pairs", *rule_arguments):
         rows = (columns["rule"] == "from_file") & ~is_unset(columns[column])
         if rows.any():
             i = int(np.flatnonzero(rows)[0])
             problems.append(f"connections.{i}.{column}: rule from_file: the file gives every synapse; remove it")
+    return problems
+
+
+def _same_pairs_problems(columns: dict[str, np.ndarray]) -> list[str]:
+    """Rows with one ``same_pairs`` label that can't be made on the same
+    pairs: another source, target, rule, number, autapses, multapses or rule
+    argument than the label's first row."""
+
+    labelled = np.flatnonzero(~is_unset(columns["same_pairs"]))
+    if not labelled.size:
+        return []
+    problems = []
+    # The first row of each label, for every labelled row.
+    _, first, label = np.unique(columns["same_pairs"][labelled].astype(str), return_index=True, return_inverse=True)
+    first_row = labelled[first][label]
+    rule_arguments = [column for column in columns if column not in COLUMNS and "." not in column]
+    for column in ("source", "target", "rule", "number", "allow_autapses", "allow_multapses", *rule_arguments):
+        here, there = columns[column][labelled], columns[column][first_row]
+        differ = np.flatnonzero((here != there) & ~(is_unset(here) & is_unset(there)))
+        if differ.size:
+            i, j = int(labelled[differ[0]]), int(first_row[differ[0]])
+            more = f" (and {differ.size - 1} more rows)" if differ.size > 1 else ""
+            problems.append(f"connections.{i}.{column}: the rows of same_pairs {columns['same_pairs'][i]!r} are "
+                            f"made on the same pairs, so they need the {column} of connections.{j}{more}")
     return problems
 
 
