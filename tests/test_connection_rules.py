@@ -366,6 +366,29 @@ def test_rows_with_one_same_pairs_label_share_their_pairs():
     nest.ResetKernel()
 
 
+def test_several_sources_or_targets_are_connected_as_one(tmp_path):
+    # S has 100 neurons, T and U 50 each.
+    rows = [_connection(source=["S", "U"], n_synapses=3000),
+            _connection(source="T", target=["S", "U"], rule="fixed_indegree", indegree=7)]
+    network = _network(rows, extra_population="U")
+    network.connections.write_csv(tmp_path / "connections.csv")
+    assert ConnectionTable.read_csv(tmp_path / "connections.csv").to_yaml_rows()[0]["source"] == ["S", "U"]
+
+    # Each population gets its share by size: 2000 and 1000 synapses onto T, 7 per neuron from T.
+    S, T, U = range(3)
+    synapses = num_synapses(network)
+    assert synapses[[T, T, S, U], [S, U, T, T]] == pytest.approx([2000, 1000, 700, 350])
+
+    backend, _ = _built_connections(network)
+    neurons = {name: backend.get_population(name) for name in "STU"}
+    from_s, from_u = (len(nest.GetConnections(neurons[name], neurons["T"])) for name in "SU")
+    assert from_s + from_u == 3000 and abs(from_s - 2000) < 150
+    for name in "SU":
+        _, inputs = np.unique(nest.GetConnections(neurons["T"], neurons[name]).get("target"), return_counts=True)
+        assert len(inputs) == len(neurons[name]) and set(inputs) == {7}
+    nest.ResetKernel()
+
+
 def test_receptor_port_by_name():
     # ht_neuron has named receptors and no I_e, which is left unset here.
     ht = NeuronConfig(name="ht", model="ht_neuron", parameters=NeuronParams())

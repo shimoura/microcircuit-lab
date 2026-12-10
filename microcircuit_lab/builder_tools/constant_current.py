@@ -106,7 +106,8 @@ def _recurrent_compensation(original: NetworkConfig, K_scaling: float) -> np.nda
         if not rows.any():
             continue
         part = original.model_copy(update={"connections": table.keep_rows(rows)})
-        has_input = np.isin(names, table["target"][rows])
+        _, _, targets = part.connections.population_pairs()
+        has_input = np.isin(names, targets)
         input_per_source = mean_current(
             weight=mean_psc_matrix(part),
             indegree=indegree_matrix(part),

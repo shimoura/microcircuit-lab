@@ -115,17 +115,28 @@ class RecordingConfig(FrozenConfig):
             return []
         source, target = connections["source"], connections["target"]
         if self.final_connections is True:
-            return list(range(len(connections)))
-        rows = []
-        for projection in self.final_connections:
-            here = (source == projection.source) & (target == projection.target)
-            if not here.any():
-                raise ValueError(
-                    f"recording.final_connections names {projection.source} -> {projection.target}, "
-                    "which no connection has."
-                )
-            rows += np.flatnonzero(here).tolist()
-        return sorted(set(rows))
+            rows = list(range(len(connections)))
+        else:
+            rows = []
+            for projection in self.final_connections:
+                here = (source == projection.source) & (target == projection.target)
+                if not here.any():
+                    raise ValueError(
+                        f"recording.final_connections names {projection.source} -> {projection.target}, "
+                        "which no connection has."
+                    )
+                rows += np.flatnonzero(here).tolist()
+            rows = sorted(set(rows))
+        several = np.flatnonzero(connections.several_populations()[rows])
+        if several.size:
+            i = rows[several[0]]
+            raise ValueError(
+                f"recording.final_connections: connections.{i} ({source[i]} -> {target[i]}) has several "
+                "sources or targets; saving its final synapses isn't implemented yet. List the other "
+                "connections under recording.final_connections, or give each pair of a source and a target "
+                "population a row of its own."
+            )
+        return rows
 
 
 class OutputConfig(FrozenConfig):

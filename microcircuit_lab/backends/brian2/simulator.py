@@ -266,7 +266,9 @@ class Brian2Backend:
         a weight's ``unit`` is not that of the variable it adds to. Also if a
         background input or a stimulus goes through a synapse model other
         than the static one, or if ``recording.final_connections`` asks for a
-        connection without delays.
+        connection without delays. Several sources or targets in one
+        connection, and rows on the same pairs (``same_pairs``), aren't
+        implemented yet here.
         """
 
         found = models.load_models(self._extensions)
@@ -274,6 +276,8 @@ class Brian2Backend:
         self.synapse_models = found[models.SynapseModel]
         self._connection_rules = found[models.ConnectionRule]
         self._distributions = found[models.Distribution]
+        # First: the other checks read one source and one target per connection.
+        checks.check_one_source_and_target(self)
         checks.check_models_exist(self)
         checks.check_drawn_synapse_values(self)
         checks.check_rules_exist(self)
@@ -450,9 +454,9 @@ class Brian2Backend:
                     k: (value.fields if isinstance(value, DrawnModelValue) else distributions.fixed(value), sizes[k])
                     for k, value in enumerate(given)
                 }
-                projects = {k: self._distributions[fields["distribution"]] for k, (fields, _) in entries.items()
+                project_distributions = {k: self._distributions[fields["distribution"]] for k, (fields, _) in entries.items()
                             if fields["distribution"] in self._distributions}
-                distributions.set_drawn(group.neurons, name, "population_index", entries, unit, projects)
+                distributions.set_drawn(group.neurons, name, "population_index", entries, unit, project_distributions)
                 continue
             array = np.repeat(given, sizes)
             setattr(group.neurons, name, array * getattr(b2, unit, 1))
@@ -470,8 +474,11 @@ class Brian2Backend:
                 )
             unit = _units(target.variables[name].dim, f"{name!r} of {where}")[1]
             if isinstance(value, DrawnModelValue):
-                projects = {0: self._distributions[value.distribution]} if value.distribution in self._distributions else {}
-                distributions.set_drawn(target, name, "0", {0: (value.fields, n_synapses)}, unit, projects)
+                # One entry (0) for all synapses: the index expression is the constant 0.
+                project_distributions = ({0: self._distributions[value.distribution]}
+                                         if value.distribution in self._distributions else {})
+                distributions.set_drawn(target, name, "0", {0: (value.fields, n_synapses)}, unit,
+                                        project_distributions)
                 continue
             setattr(target, name, value * getattr(b2, unit, 1))
 
@@ -567,7 +574,7 @@ class Brian2Backend:
         index: str,
         weights: dict[int, tuple],
         delays: dict[int, tuple],
-        projects: dict[str, dict] | None = None,
+        project_distributions: dict[str, dict] | None = None,
         synapse_list: SynapseList | None = None,
         by_sign: bool = False,
     ) -> None:
@@ -578,7 +585,7 @@ class Brian2Backend:
         ``name``, with the
         weights and delays of each entry by ``index`` (see
         distributions.set_drawn), from a project distribution for the entries
-        in ``projects["weight"]`` / ``projects["delay"]``; or, with
+        in ``project_distributions["weight"]`` / ``project_distributions["delay"]``; or, with
         ``synapse_list`` (a connection from a file, made by one call), the
         weight and delay of each synapse in its file. A weight onto a
         conductance is its size, as in NEST. With ``by_sign`` (see
@@ -587,7 +594,7 @@ class Brian2Backend:
         one, and the weights keep their sign.
         """
 
-        projects = projects or {"weight": {}, "delay": {}}
+        project_distributions = project_distributions or {"weight": {}, "delay": {}}
 
         si_unit, unit = self.weight_units(target.populations[0], variable)
         model = self.synapse_model(synapse)
@@ -645,15 +652,16 @@ class Brian2Backend:
                 if expected_value(fields) < 0:
                     weights[k] = (distributions.negated(fields), number)
                     # A project distribution's own draw is negated, with the fields as given.
-                    if k in projects["weight"]:
-                        projects["weight"][k] = distributions.negated_draw(projects["weight"][k], fields)
+                    if k in project_distributions["weight"]:
+                        project_distributions["weight"][k] = distributions.negated_draw(project_distributions["weight"][k], fields)
         if synapse_list is None:
-            distributions.set_drawn(synapses, "w_syn", index, weights, unit, projects["weight"])
+            distributions.set_drawn(synapses, "w_syn", index, weights, unit, project_distributions["weight"])
             if "pre" in pathways:  # a gap junction has no pathway of spikes to delay
-                distributions.set_drawn(synapses, "delay", index, delays, "ms", projects["delay"])
+                distributions.set_drawn(synapses, "delay", index, delays, "ms", project_distributions["delay"])
 
         parameters = {} if synapse is None else self.network.synapses[synapse].parameters
-        # Expected for pairwise_bernoulli; only the redrawing of bounded values uses it.
+        # How many values to draw: the synapses of the file, or those the rule
+        # makes (expected, for pairwise_bernoulli). Only redrawing bounded values uses it.
         n_synapses = len(synapse_list) if synapse_list is not None else sum(number for _, number in weights.values())
         self._set_values(
             synapses,
@@ -739,7 +747,7 @@ class Brian2Backend:
 
             n_target = len(target.populations)
             weights, delays = {}, {}
-            projects: dict[str, dict] = {"weight": {}, "delay": {}}
+            project_distributions: dict[str, dict] = {"weight": {}, "delay": {}}
             for row, number in zip(rows, numbers):
                 pair = (
                     source.populations.index(column["source"][row]) * n_target
@@ -751,10 +759,10 @@ class Brian2Backend:
                     entries[pair] = (fields, number)
                     distribution = self._distributions.get(fields["distribution"])
                     if distribution is not None:
-                        projects[what][pair] = distribution
+                        project_distributions[what][pair] = distribution
             self.make_synapses(
                 source.neurons, target, synapse, variable, calls, name,
-                f"population_index_pre*{n_target} + population_index_post", weights, delays, projects,
+                f"population_index_pre*{n_target} + population_index_post", weights, delays, project_distributions,
                 by_sign=by_sign,
             )
             self._remember_rows(rows, column, source, target, variable, weight, by_sign)

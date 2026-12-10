@@ -18,6 +18,7 @@ import numpy as np
 from microcircuit_lab.backends import spikes
 from microcircuit_lab.backends.nest import distributions, spike_files
 from microcircuit_lab.config.connection_table import COLUMNS, given_arguments
+from microcircuit_lab.config.connectivity import population_names
 from microcircuit_lab.config.distributions import DelayDistribution, DrawnModelValue
 from microcircuit_lab.config.network import NetworkConfig
 from microcircuit_lab.config.populations import PopulationConfig
@@ -343,6 +344,8 @@ class NestBackend:
 
             for i in range(stop - start):
                 source, target, rule = column["source"][i], column["target"][i], column["rule"][i]
+                # One population, or several connected as one (E__c1;E__c2).
+                sources, targets = population_names(source), population_names(target)
                 if rule == "from_file":
                     # Every synapse of the file: its k-th source neuron to its k-th target neuron.
                     synapses = self.network.synapse_lists[column["file"][i]]
@@ -379,7 +382,8 @@ class NestBackend:
                     if column[option][i] is not None:
                         conn_spec[option] = bool(column[option][i])
 
-                syn_spec = self.synapse_spec(weight, delay, synapse, target)
+                # Several targets have one neuron model (checked when the files are read).
+                syn_spec = self.synapse_spec(weight, delay, synapse, targets[0])
                 label = column["same_pairs"][i]
                 if label is not None:
                     waiting.setdefault(label, []).append(syn_spec)
@@ -389,8 +393,8 @@ class NestBackend:
                     syn_spec = nest.CollocatedSynapses(*waiting.pop(label))
                 try:
                     nest.Connect(
-                        self.populations[source],
-                        self.populations[target],
+                        self.neurons(sources),
+                        self.neurons(targets),
                         conn_spec=conn_spec,
                         syn_spec=syn_spec,
                     )
@@ -399,6 +403,15 @@ class NestBackend:
                     rows = f"connections.{start + i}" + (f" and the other rows of same_pairs {label!r}" if label is not None else "")
                     error.add_note(f"While connecting {rows} ({source} -> {target}).")
                     raise
+
+    def neurons(self, populations: list[str]) -> nest.NodeCollection:
+        """The neurons of these populations together: NEST joins node
+        collections with ``+``."""
+
+        neurons = self.populations[populations[0]]
+        for name in populations[1:]:
+            neurons = neurons + self.populations[name]
+        return neurons
 
     def final_connections(self, rows: list[int]) -> dict[int, SynapseList]:
         """

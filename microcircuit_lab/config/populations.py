@@ -7,8 +7,9 @@ its neuron entry filled in.
 
 from __future__ import annotations
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
+from microcircuit_lab.config.connectivity import POPULATION_SEPARATOR
 from microcircuit_lab.config.distributions import PerNeuronValue
 from microcircuit_lab.config.frozen_config import FrozenConfig
 from microcircuit_lab.config.neurons import NeuronConfig
@@ -36,6 +37,14 @@ class PopulationEntry(FrozenConfig):
         "{distribution: normal, mean: -58, std: 10}, which the simulator looks up; "
         "a variable left out starts at the model's default",
     )
+
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, name: str) -> str:
+        if POPULATION_SEPARATOR in name:
+            raise ValueError(f"a population name has no {POPULATION_SEPARATOR!r}, which joins several sources or "
+                             "targets of a connection in connections.csv")
+        return name
 
     @model_validator(mode="before")
     @classmethod

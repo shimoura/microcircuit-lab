@@ -24,6 +24,9 @@ A row that does not use one leaves it empty (NaN for numbers, None for
 true / false). A rule that is not shared may also use ``p``, ``indegree``,
 ``outdegree`` or ``n_synapses`` as arguments: they are columns of their own
 too, and ``number`` stays NaN in its rows.
+
+A connection with several source or target populations (a list in the YAML
+file) holds them joined by ``;`` (``E__c1;E__c2``), as its CSV cell does.
 """
 
 from __future__ import annotations
@@ -40,9 +43,11 @@ from pydantic import TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
 
 from microcircuit_lab.config.connectivity import (
+    POPULATION_SEPARATOR,
     RULE_NUMBER,
     SHARED_RULES,
     ConnectionConfig,
+    population_names,
 )
 from microcircuit_lab.config.distributions import (
     DelayDistribution,
@@ -280,6 +285,8 @@ class ConnectionTable:
                 elif not is_unset(value):
                     if column not in COLUMNS:
                         value = given_arguments({column: value})[column]
+                    elif column in ("source", "target") and POPULATION_SEPARATOR in value:
+                        value = population_names(value)
                     group, _, name = column.rpartition(".")
                     (row.setdefault(group, {}) if group else row)[name] = value
             rows.append(row)
@@ -308,20 +315,40 @@ class ConnectionTable:
         :func:`~microcircuit_lab.config.distributions.expected_values`)."""
         return expected_values({name: self._columns[f"{group}.{name}"] for name in DelayDistribution.model_fields})
 
-    def population_index(self, column: str, names: list[str]) -> np.ndarray:
-        """For ``column`` "source" or "target": each row's population as its
-        position in ``names``."""
+    def several_populations(self) -> np.ndarray:
+        """Whether each row has several sources or targets (``E__c1;E__c2``)."""
+        return (map_values(self._columns["source"], _has_several, bool) |
+                map_values(self._columns["target"], _has_several, bool))
 
-        # pandas finds the distinct names by hashing; numpy would sort millions of strings.
-        codes, labels = pd.factorize(self._columns[column])
-        position = {name: i for i, name in enumerate(names)}
-        return np.asarray([position[label] for label in labels], dtype=np.int64)[codes]
+    def population_pairs(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Each row's pairs of a source and a target population, one entry per
+        pair (a row with two sources and three targets gives six). Returns
+        the rows, the sources and the targets."""
+
+        source, target = self._columns["source"], self._columns["target"]
+        several = self.several_populations()
+        if not several.any():
+            return np.arange(len(self)), source, target
+        # A row with several populations stands for a row per pair, so such
+        # rows are few: a plain loop over them.
+        listed = [(i, one_source, one_target) for i in np.flatnonzero(several)
+                  for one_source in population_names(source[i]) for one_target in population_names(target[i])]
+        rows = np.concatenate([np.flatnonzero(~several), [i for i, _, _ in listed]]).astype(np.int64)
+        sources = np.concatenate([source[~several], np.asarray([name for _, name, _ in listed], dtype=object)])
+        targets = np.concatenate([target[~several], np.asarray([name for _, _, name in listed], dtype=object)])
+        order = np.argsort(rows, kind="stable")
+        return rows[order], sources[order], targets[order]
 
     def duplicates(self, columns: list[str]) -> list[tuple]:
-        """The combinations of values in ``columns`` found in more than one row."""
+        """The combinations of values in ``columns`` found in more than one row.
+        A row with several sources or targets counts once for each pair of a
+        source and a target."""
 
+        rows, sources, targets = self.population_pairs()
+        pairs = {"source": sources, "target": targets}
         # pandas finds repeated rows by hashing them.
-        frame = pd.DataFrame({column: self._columns[column] for column in columns})
+        frame = pd.DataFrame({column: pairs[column] if column in pairs else self._columns[column][rows]
+                              for column in columns})
         doubled = frame[frame.duplicated(keep=False)].drop_duplicates()
         return [tuple(None if is_unset(v) else v for v in row)
                 for row in doubled.itertuples(index=False)]
@@ -378,6 +405,8 @@ def _value(row: ConnectionConfig, column: str) -> Any:
     """The value of ``column`` in one row (NaN for an argument it does not give)."""
     if column == "number":
         return row.number
+    if column in ("source", "target") and isinstance(getattr(row, column), list):
+        return POPULATION_SEPARATOR.join(getattr(row, column))
     group, _, name = column.rpartition(".")
     entry = getattr(row, group) if group else row
     if column not in COLUMNS:
@@ -461,6 +490,9 @@ def _check_columns(columns: dict[str, np.ndarray], which: Iterable[str]) -> None
                 problems += _problems(name, columns["number"][rows], _checker(name, required=True), rows)
     if {"rule", "number", "file", "same_pairs"} & set(which):
         problems += _rule_problems(columns)
+    for column in ("source", "target"):
+        if {column, "rule"} & set(which):
+            problems += _list_problems(columns, column)
     # Without a same_pairs label, this returns at once.
     problems += _same_pairs_problems(columns)
     for group in ("weight", "delay"):
@@ -506,6 +538,49 @@ def _rule_problems(columns: dict[str, np.ndarray]) -> list[str]:
     return problems
 
 
+def map_values(values: np.ndarray, function, dtype) -> np.ndarray:
+    """``function(value)`` for each of ``values``, as an array of ``dtype``,
+    worked out once for each distinct value: a column of millions of rows
+    has few distinct sources or targets."""
+
+    # pandas finds the distinct values by hashing; numpy would sort millions of strings.
+    codes, distinct = pd.factorize(values)
+    return np.asarray([function(value) for value in distinct], dtype=dtype)[codes]
+
+
+def _has_several(value: str) -> bool:
+    """Whether a source or target holds several populations (``E__c1;E__c2``)."""
+    return POPULATION_SEPARATOR in value
+
+
+def _list_problems(columns: dict[str, np.ndarray], column: str) -> list[str]:
+    """Several sources or targets (``column``; ``E__c1;E__c2``) with an empty
+    or repeated name, or with a rule that doesn't take them yet."""
+
+    several = map_values(columns[column], _has_several, bool)
+    if not several.any():
+        return []
+    problems = []
+    rows = np.flatnonzero(several & map_values(columns[column], _repeated_or_empty, bool))
+    if rows.size:
+        more = f" (and {rows.size - 1} more rows)" if rows.size > 1 else ""
+        problems.append(f"connections.{rows[0]}.{column}: {columns[column][rows[0]]!r}: several populations are "
+                        f"distinct names, each once, joined by {POPULATION_SEPARATOR!r}{more}")
+    rows = np.flatnonzero(several & np.isin(columns["rule"], ["from_file", "one_to_one"]))
+    if rows.size:
+        more = f" (and {rows.size - 1} more rows)" if rows.size > 1 else ""
+        problems.append(f"connections.{rows[0]}.{column}: several {column}s with rule {columns['rule'][rows[0]]} "
+                        "aren't implemented yet; give each pair of a source and a target population a row of "
+                        f"its own{more}")
+    return problems
+
+
+def _repeated_or_empty(value: str) -> bool:
+    """Whether several populations (``E__c1;E__c2``) have an empty or repeated name."""
+    names = population_names(value)
+    return "" in names or len(set(names)) < len(names)
+
+
 def _same_pairs_problems(columns: dict[str, np.ndarray]) -> list[str]:
     """Rows with one ``same_pairs`` label that can't be made on the same
     pairs: another source, target, rule, number, autapses, multapses or rule
@@ -516,8 +591,9 @@ def _same_pairs_problems(columns: dict[str, np.ndarray]) -> list[str]:
         return []
     problems = []
     # The first row of each label, for every labelled row.
-    _, first, label = np.unique(columns["same_pairs"][labelled].astype(str), return_index=True, return_inverse=True)
-    first_row = labelled[first][label]
+    _, first, label_number = np.unique(columns["same_pairs"][labelled].astype(str), return_index=True,
+                                       return_inverse=True)
+    first_row = labelled[first][label_number]
     rule_arguments = [column for column in columns if column not in COLUMNS and "." not in column]
     for column in ("source", "target", "rule", "number", "allow_autapses", "allow_multapses", *rule_arguments):
         here, there = columns[column][labelled], columns[column][first_row]
@@ -539,6 +615,9 @@ def _checker(column: str, required: bool = False) -> TypeAdapter:
 
     field = ConnectionConfig.model_fields[column] if column in RULE_NUMBER.values() else _field(column)
     annotation = field.annotation
+    # The table holds several sources or targets as one text (E__c1;E__c2).
+    if column in ("source", "target"):
+        annotation = str
     if required:
         annotation = int if annotation == int | None else float
     if field.metadata:

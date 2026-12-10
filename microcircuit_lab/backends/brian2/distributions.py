@@ -170,13 +170,13 @@ def set_drawn(
     index: str,
     entries: dict[int, tuple[dict, int]],
     unit: str,
-    projects: dict[int, Distribution] | None = None,
+    project_distributions: dict[int, Distribution] | None = None,
 ) -> None:
     """
     Set ``variable`` of a Brian2 group or synapses to values drawn for each
     entry ``{k: (fields, number of values)}`` (the fields of a weight or
     delay, see config/distributions.py), for the neurons or synapses whose
-    ``index`` (a Brian2 expression) is k. The entries in ``projects`` (``{k:
+    ``index`` (a Brian2 expression) is k. The entries in ``project_distributions`` (``{k:
     Distribution}``) are drawn from their project distribution instead.
 
     Then the values past their bounds are drawn again (``bound_mode``
@@ -185,7 +185,7 @@ def set_drawn(
     mode, where the values cannot be looked at before the run.
     """
 
-    projects = projects or {}
+    project_distributions = project_distributions or {}
     size = max(entries) + 1
     lower, upper, redraw = np.full(size, -np.inf), np.full(size, np.inf), np.zeros(size)
     for k, (fields, _) in entries.items():
@@ -211,20 +211,20 @@ def set_drawn(
     to_redraw = wrong if redraw.all() else f"{wrong} and {read('redraw')} == 1"
 
     clip = f"clip({variable}, {read('lower')}*{unit}, {read('upper')}*{unit})"
-    shared = {k: entry for k, entry in entries.items() if k not in projects}
+    shared = {k: entry for k, entry in entries.items() if k not in project_distributions}
     if shared:
         _set_shared(target, variable, read, shared, unit, wrong, to_redraw, clip)
-    _set_projects(target, variable, index, entries, unit, wrong, projects, clip)
+    _set_from_project_distributions(target, variable, index, entries, unit, wrong, project_distributions, clip)
 
 
-def _set_projects(target, variable, index, entries, unit, wrong, projects, clip) -> None:
-    """The values of the entries ``projects`` (``{k: Distribution}``), from
+def _set_from_project_distributions(target, variable, index, entries, unit, wrong, project_distributions, clip) -> None:
+    """The values of the entries ``project_distributions`` (``{k: Distribution}``), from
     each distribution's expression; past a bound, drawn again its
     ``redraw_rounds`` times (``bound_mode`` "redraw"), then set to the bound
     (``clip``). One assignment per entry: each has its own expression."""
 
     values = getattr(target, variable)
-    for k, distribution in projects.items():
+    for k, distribution in project_distributions.items():
         fields = entries[k][0]
         expression = f"({_project_expression(distribution, fields)})*{unit}"
         here = f"({index}) == {k}"
