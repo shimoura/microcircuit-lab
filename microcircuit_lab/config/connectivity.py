@@ -38,6 +38,16 @@ RuleArguments = dict[str, StrictBool | StrictInt | StrictFloat]
 #: backend: a rule of the simulator or of the project.
 SHARED_RULES = (*RULE_NUMBER, "one_to_one", "all_to_all", "from_file")
 
+#: Joins the populations of a connection's source or target, when it has
+#: several, in the connection table and its CSV file (``E__c1;E__c2``).
+POPULATION_SEPARATOR = ";"
+
+
+def population_names(value: str) -> list[str]:
+    """The populations of a source or target as the connection table holds
+    it: one name, or several joined by ``POPULATION_SEPARATOR``."""
+    return value.split(POPULATION_SEPARATOR)
+
 
 class ConnectionConfig(FrozenConfig):
     """
@@ -73,8 +83,17 @@ class ConnectionConfig(FrozenConfig):
     model_config = ConfigDict(frozen=True, extra="allow")
     __pydantic_extra__: RuleArguments = Field(init=False)
 
-    source: str = Field(examples=["L4_E"], description="source population name")
-    target: str = Field(examples=["L23_E"], description="target population name")
+    source: str | list[str] = Field(
+        examples=["L4_E"],
+        description="source population name, or a list of two or more populations connected as one source, "
+        "their neurons together (e.g. the other clusters of a population: [E__c1, E__c2]); in a CSV file "
+        "joined by ';' (E__c1;E__c2)",
+    )
+    target: str | list[str] = Field(
+        examples=["L23_E"],
+        description="target population name, or a list of two or more populations with one neuron model, "
+        "connected as one target (their neurons together); in a CSV file joined by ';'",
+    )
     rule: str = Field(
         default="fixed_total_number",
         description="how the synapses are placed: fixed_total_number, fixed_indegree, "
@@ -145,6 +164,17 @@ class ConnectionConfig(FrozenConfig):
             return handler(value)
         if not isinstance(value, (bool, int, float)):
             raise ValueError(f"an argument of rule {info.data.get('rule')!r} is a number or true / false")
+        return value
+
+    @field_validator("source", "target")
+    @classmethod
+    def _check_lists(cls, value, info):
+        names = [value] if isinstance(value, str) else value
+        if any(POPULATION_SEPARATOR in name for name in names):
+            raise ValueError(f"a population name has no {POPULATION_SEPARATOR!r}; write several populations as "
+                             "a list, e.g. [E__c1, E__c2]")
+        if isinstance(value, list) and len(value) < 2:
+            raise ValueError(f"a list of populations has two or more; write one {info.field_name} as its name")
         return value
 
     @model_validator(mode="before")

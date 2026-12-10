@@ -266,7 +266,9 @@ class Brian2Backend:
         a weight's ``unit`` is not that of the variable it adds to. Also if a
         background input or a stimulus goes through a synapse model other
         than the static one, or if ``recording.final_connections`` asks for a
-        connection without delays.
+        connection without delays. Several sources or targets in one
+        connection, and rows on the same pairs (``same_pairs``), aren't
+        implemented yet here.
         """
 
         found = models.load_models(self._extensions)
@@ -274,6 +276,8 @@ class Brian2Backend:
         self.synapse_models = found[models.SynapseModel]
         self._connection_rules = found[models.ConnectionRule]
         self._distributions = found[models.Distribution]
+        # First: the other checks read one source and one target per connection.
+        checks.check_one_source_and_target(self)
         checks.check_models_exist(self)
         checks.check_drawn_synapse_values(self)
         checks.check_rules_exist(self)

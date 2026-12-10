@@ -129,9 +129,13 @@ The connections between populations.
 # optional · list of entries · one entry per (source, target, synapse); leave a pair out
 #   rather than writing n_synapses: 0. Required unless connections_file is given
 connections:
-  # required · text · source population name
+  # required · source population name, or a list of two or more populations connected
+  #   as one source, their neurons together (e.g. the other clusters of a population:
+  #   [E__c1, E__c2]); in a CSV file joined by ';' (E__c1;E__c2)
   - source: L4_E
-    # required · text · target population name
+    # required · target population name, or a list of two or more populations with one
+    #   neuron model, connected as one target (their neurons together); in a CSV file
+    #   joined by ';'
     target: L23_E
     # optional, default fixed_total_number · text · how the synapses are placed:
     #   fixed_total_number, fixed_indegree, fixed_outdegree or pairwise_bernoulli, each

@@ -52,6 +52,17 @@ def check_drawn_synapse_values(backend: Brian2Backend) -> None:
                 )
 
 
+def check_one_source_and_target(backend: Brian2Backend) -> None:
+    """Raise if a connection has several source or target populations."""
+
+    several = np.flatnonzero(backend.network.connections.several_populations())
+    if several.size:
+        raise ValueError(
+            f"connections.{several[0]}: several sources or targets in one connection aren't implemented yet on "
+            "Brian2. A workaround: give each pair of a source and a target population a row of its own."
+        )
+
+
 def check_same_pairs(backend: Brian2Backend) -> None:
     """Raise if rows are to be made on the same pairs (``same_pairs``)."""
 

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from microcircuit_lab.config.connection_table import map_values
+from microcircuit_lab.config.connectivity import population_names
 from microcircuit_lab.config.network import NetworkConfig
 
 
@@ -57,18 +59,42 @@ def expected_synapses_per_connection(network: NetworkConfig) -> np.ndarray:
     """:func:`expected_synapses` of every connection of the network, one value per row."""
 
     table = network.connections
-    names = list(network.populations)
-    sizes = np.asarray([pop.size for pop in network.populations.values()], dtype=float)
     synapses = expected_synapses(
         table["rule"],
         table["number"],
-        n_source=sizes[table.population_index("source", names)],
-        n_target=sizes[table.population_index("target", names)],
+        n_source=_total_sizes(network, "source"),
+        n_target=_total_sizes(network, "target"),
     )
     # A connection from a file has the synapses of its file.
     for i in np.flatnonzero(table["rule"] == "from_file"):
         synapses[i] = len(network.synapse_lists[table["file"][i]])
     return synapses
+
+
+def _total_sizes(network: NetworkConfig, column: str) -> np.ndarray:
+    """Each connection's number of source or target neurons (``column``):
+    the sizes of all its populations together."""
+
+    size = {name: pop.size for name, pop in network.populations.items()}
+    return map_values(network.connections[column],
+                      lambda value: sum(size[name] for name in population_names(value)), float)
+
+
+def _pair_shares(network: NetworkConfig) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Each connection's pairs of a source and a target population, one entry
+    per pair: the rows, the positions in ``network.populations`` of the
+    sources and of the targets, and the share of the row's synapses in the
+    pair (1 for one source and one target)."""
+
+    rows, sources, targets = network.connections.population_pairs()
+    position = {name: i for i, name in enumerate(network.populations)}
+    source, target = map_values(sources, position.get, np.int64), map_values(targets, position.get, np.int64)
+    # The rules treat every pair of a source and a target neuron of a row
+    # alike, so a pair of populations gets its share of the row's neuron pairs.
+    sizes = num_neurons(network)
+    neuron_pairs = sizes[source] * sizes[target]
+    share = neuron_pairs / np.bincount(rows, weights=neuron_pairs, minlength=len(network.connections))[rows]
+    return rows, source, target, share
 
 
 def num_synapses(network: NetworkConfig) -> np.ndarray:
@@ -77,19 +103,15 @@ def num_synapses(network: NetworkConfig) -> np.ndarray:
 
     Each entry is the expected number of synapses of the pair, summed over
     its connections (several when a pair is connected through several
-    synapses).
+    synapses; a connection with several sources or targets gives each pair
+    its share).
     """
 
-    pop_names = list(network.populations.keys())
-    n = len(pop_names)
-    table = network.connections
+    n = len(network.populations)
+    rows, source, target, share = _pair_shares(network)
 
     matrix = np.zeros((n, n), dtype=float)
-    np.add.at(
-        matrix,
-        (table.population_index("target", pop_names), table.population_index("source", pop_names)),
-        expected_synapses_per_connection(network),
-    )
+    np.add.at(matrix, (target, source), expected_synapses_per_connection(network)[rows] * share)
     return matrix
 
 
@@ -163,16 +185,16 @@ def mean_psc_matrix(
     """
     Return the mean weight matrix (target x source), weights as given; the
     compensation uses only those in pA. A pair connected through several
-    synapses gets the mean over all its synapses.
+    synapses gets the mean over all its synapses; a connection with several
+    sources or targets counts for each pair, with its share of the synapses.
     """
 
-    pop_names = list(network.populations.keys())
-    n = len(pop_names)
-    table = network.connections
+    n = len(network.populations)
+    rows, source, target, share = _pair_shares(network)
 
-    weight = network.expected_weights()
-    synapses = expected_synapses_per_connection(network)
-    pair = (table.population_index("target", pop_names), table.population_index("source", pop_names))
+    weight = network.expected_weights()[rows]
+    synapses = expected_synapses_per_connection(network)[rows] * share
+    pair = (target, source)
 
     def sum_per_pair(values):
         matrix = np.zeros((n, n))

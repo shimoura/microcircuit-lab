@@ -26,7 +26,11 @@ from microcircuit_lab.config.connection_table import (
     ConnectionTable,
     to_connection_table,
 )
-from microcircuit_lab.config.connectivity import ConnectivityFile
+from microcircuit_lab.config.connectivity import (
+    POPULATION_SEPARATOR,
+    ConnectivityFile,
+    population_names,
+)
 from microcircuit_lab.config.distributions import (
     SHARED_DISTRIBUTIONS,
     DrawnModelValue,
@@ -171,8 +175,13 @@ class NetworkConfig(FrozenConfig):
 
     @model_validator(mode="after")
     def _check_populations_exist(self) -> NetworkConfig:
-        for role in ("source", "target"):
-            unknown = sorted(set(self.connections[role].tolist()) - set(self.populations))
+        named = [name for name in self.populations if POPULATION_SEPARATOR in name]
+        if named:
+            raise ValueError(f"Population name {named[0]!r}: a name has no {POPULATION_SEPARATOR!r}, which joins "
+                             "several sources or targets of a connection in connections.csv.")
+        _, sources, targets = self.connections.population_pairs()
+        for role, names in (("source", sources), ("target", targets)):
+            unknown = sorted(set(names.tolist()) - set(self.populations))
             if unknown:
                 raise ValueError(
                     f"Connection {role} population '{unknown[0]}' is not defined in populations.yaml."
@@ -183,6 +192,23 @@ class NetworkConfig(FrozenConfig):
                     f"poisson_background.yaml references population '{name}', "
                     "which is not defined in populations.yaml."
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _check_targets_share_a_neuron_model(self) -> NetworkConfig:
+        # A connection has one synapse and receptor port, which mean one thing
+        # only for one neuron model.
+        table = self.connections
+        for i in np.flatnonzero(table.several_populations()):
+            targets = population_names(table["target"][i])
+            models = [self.populations[name].neuron.model for name in targets]
+            for target, model in zip(targets, models):
+                if model != models[0]:
+                    raise ValueError(
+                        f"connections.{i}.target: the populations of a list of targets have one neuron model "
+                        f"(the connection has one synapse and receptor port); {targets[0]} has "
+                        f"{models[0]!r}, {target} has {model!r}."
+                    )
         return self
 
     @model_validator(mode="after")
@@ -228,7 +254,8 @@ class NetworkConfig(FrozenConfig):
             raise ValueError(
                 f"The connections (connectivity.yaml, or its connections_file) have more than one entry for (source, target, synapse) "
                 f"{repeated}. A pair takes one entry per synapse; to connect it twice "
-                "(e.g. AMPA and NMDA), give each entry its own synapse."
+                "(e.g. AMPA and NMDA), give each entry its own synapse. A population in a list of "
+                "sources or targets counts as one of its own."
             )
         return self
 
