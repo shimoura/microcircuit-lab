@@ -22,6 +22,8 @@ The raster, firing rates and ISI CV take one row per population (0.55 in each, a
 ```yaml title="configs/analysis/<name>.yaml"
 style: {dpi: 100}
 raster: {height_per_population: 0.1}
+firing_rates: {height_per_population: 0.1}
+isi_cv: {height_per_population: 0.1}
 power_spectrum: {enabled: false}
 ```
 

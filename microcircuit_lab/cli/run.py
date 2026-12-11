@@ -264,7 +264,7 @@ def main(argv: list[str] | None = None) -> None:
         # The areas come from the population names: say which were read, so a name
         # with "__" for something else (not an area) shows at once.
         if areas:
-            counts = ", ".join(f"{a} ({len(select_populations(run, None, a))})" for a in areas)
+            counts = ", ".join(f"{a} ({len(select_populations(run, None, a))} populations)" for a in areas)
             print(f"Plots per area (the <area> in <area>__<population> names): {counts}")
     else:
         areas = [area]
