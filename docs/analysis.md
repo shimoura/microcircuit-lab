@@ -17,6 +17,14 @@ microcircuit-lab run --run-dir output/toy/<timestamp> --begin 200 --end 400
 
 A multi-area network (populations named `<area>__<population>`, e.g. `V1__L23_E`) gets one set of plots per area, in `plots/<area>/`; a population without `__` next to them (`TC`) is an area of its own. `--area V1` (or `area: V1` in the analysis file) plots that area only, also in `plots/V1/`, and `--area together` one set with every population, in `plots/`, for a small network.
 
+The raster, firing rates and ISI CV take one row per population (0.55 in each, at 300 dpi), so a set of plots with a few hundred populations (one area, or all of them with `--area together`) makes very tall figures. The analysis file can make them smaller or turn one off:
+
+```yaml title="configs/analysis/<name>.yaml"
+style: {dpi: 100}
+raster: {height_per_population: 0.1}
+power_spectrum: {enabled: false}
+```
+
 ## The plot functions in Python
 
 ```python

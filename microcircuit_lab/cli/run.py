@@ -12,6 +12,7 @@ import logging
 import sys
 from typing import Any, get_args
 
+import matplotlib
 import matplotlib.pyplot as plt
 
 from microcircuit_lab import Simulation, read_run
@@ -181,6 +182,11 @@ def main(argv: list[str] | None = None) -> None:
     discover_plots()
 
     args = _parse_args(argv)
+
+    # The plots are saved as files, which needs no screen: without --show, matplotlib
+    # draws off screen (Agg). A window would also limit a figure to 32,767 pixels a side.
+    if not args.show:
+        matplotlib.use("Agg")
 
     if args.run_dir is not None:
         run_dir = args.run_dir

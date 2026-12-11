@@ -344,7 +344,7 @@ class NestBackend:
 
             for i in range(stop - start):
                 source, target, rule = column["source"][i], column["target"][i], column["rule"][i]
-                # One population, or several connected as one (E__c1;E__c2).
+                # One population, or several connected as one (L4_E;L5_E).
                 sources, targets = population_names(source), population_names(target)
                 if rule == "from_file":
                     # Every synapse of the file: its k-th source neuron to its k-th target neuron.

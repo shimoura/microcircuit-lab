@@ -39,7 +39,7 @@ RuleArguments = dict[str, StrictBool | StrictInt | StrictFloat]
 SHARED_RULES = (*RULE_NUMBER, "one_to_one", "all_to_all", "from_file")
 
 #: Joins the populations of a connection's source or target, when it has
-#: several, in the connection table and its CSV file (``E__c1;E__c2``).
+#: several, in the connection table and its CSV file (``L4_E;L5_E``).
 POPULATION_SEPARATOR = ";"
 
 
@@ -86,8 +86,7 @@ class ConnectionConfig(FrozenConfig):
     source: str | list[str] = Field(
         examples=["L4_E"],
         description="source population name, or a list of two or more populations connected as one source, "
-        "their neurons together (e.g. the other clusters of a population: [E__c1, E__c2]); in a CSV file "
-        "joined by ';' (E__c1;E__c2)",
+        "their neurons together (e.g. [L4_E, L5_E]); in a CSV file joined by ';' (L4_E;L5_E)",
     )
     target: str | list[str] = Field(
         examples=["L23_E"],
@@ -172,7 +171,7 @@ class ConnectionConfig(FrozenConfig):
         names = [value] if isinstance(value, str) else value
         if any(POPULATION_SEPARATOR in name for name in names):
             raise ValueError(f"a population name has no {POPULATION_SEPARATOR!r}; write several populations as "
-                             "a list, e.g. [E__c1, E__c2]")
+                             "a list, e.g. [L4_E, L5_E]")
         if isinstance(value, list) and len(value) < 2:
             raise ValueError(f"a list of populations has two or more; write one {info.field_name} as its name")
         return value

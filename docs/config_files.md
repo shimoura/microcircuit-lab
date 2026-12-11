@@ -130,8 +130,8 @@ The connections between populations.
 #   rather than writing n_synapses: 0. Required unless connections_file is given
 connections:
   # required · source population name, or a list of two or more populations connected
-  #   as one source, their neurons together (e.g. the other clusters of a population:
-  #   [E__c1, E__c2]); in a CSV file joined by ';' (E__c1;E__c2)
+  #   as one source, their neurons together (e.g. [L4_E, L5_E]); in a CSV file joined
+  #   by ';' (L4_E;L5_E)
   - source: L4_E
     # required · target population name, or a list of two or more populations with one
     #   neuron model, connected as one target (their neurons together); in a CSV file
