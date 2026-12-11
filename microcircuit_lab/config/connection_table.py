@@ -26,7 +26,7 @@ true / false). A rule that is not shared may also use ``p``, ``indegree``,
 too, and ``number`` stays NaN in its rows.
 
 A connection with several source or target populations (a list in the YAML
-file) holds them joined by ``;`` (``E__c1;E__c2``), as its CSV cell does.
+file) holds them joined by ``;`` (``L4_E;L5_E``), as its CSV cell does.
 """
 
 from __future__ import annotations
@@ -316,7 +316,7 @@ class ConnectionTable:
         return expected_values({name: self._columns[f"{group}.{name}"] for name in DelayDistribution.model_fields})
 
     def several_populations(self) -> np.ndarray:
-        """Whether each row has several sources or targets (``E__c1;E__c2``)."""
+        """Whether each row has several sources or targets (``L4_E;L5_E``)."""
         return (map_values(self._columns["source"], _has_several, bool) |
                 map_values(self._columns["target"], _has_several, bool))
 
@@ -549,12 +549,12 @@ def map_values(values: np.ndarray, function, dtype) -> np.ndarray:
 
 
 def _has_several(value: str) -> bool:
-    """Whether a source or target holds several populations (``E__c1;E__c2``)."""
+    """Whether a source or target holds several populations (``L4_E;L5_E``)."""
     return POPULATION_SEPARATOR in value
 
 
 def _list_problems(columns: dict[str, np.ndarray], column: str) -> list[str]:
-    """Several sources or targets (``column``; ``E__c1;E__c2``) with an empty
+    """Several sources or targets (``column``; ``L4_E;L5_E``) with an empty
     or repeated name, or with a rule that doesn't take them yet."""
 
     several = map_values(columns[column], _has_several, bool)
@@ -576,7 +576,7 @@ def _list_problems(columns: dict[str, np.ndarray], column: str) -> list[str]:
 
 
 def _repeated_or_empty(value: str) -> bool:
-    """Whether several populations (``E__c1;E__c2``) have an empty or repeated name."""
+    """Whether several populations (``L4_E;L5_E``) have an empty or repeated name."""
     names = population_names(value)
     return "" in names or len(set(names)) < len(names)
 
@@ -615,7 +615,7 @@ def _checker(column: str, required: bool = False) -> TypeAdapter:
 
     field = ConnectionConfig.model_fields[column] if column in RULE_NUMBER.values() else _field(column)
     annotation = field.annotation
-    # The table holds several sources or targets as one text (E__c1;E__c2).
+    # The table holds several sources or targets as one text (L4_E;L5_E).
     if column in ("source", "target"):
         annotation = str
     if required:

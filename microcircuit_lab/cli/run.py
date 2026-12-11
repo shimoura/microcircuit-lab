@@ -12,6 +12,7 @@ import logging
 import sys
 from typing import Any, get_args
 
+import matplotlib
 import matplotlib.pyplot as plt
 
 from microcircuit_lab import Simulation, read_run
@@ -23,6 +24,7 @@ from microcircuit_lab.analysis import (
     discover_plots,
     list_areas,
     plot_enabled_in_config,
+    select_populations,
 )
 from microcircuit_lab.backends import BackendName, get_backend
 from microcircuit_lab.config.analysis import AnalysisConfig
@@ -182,6 +184,11 @@ def main(argv: list[str] | None = None) -> None:
 
     args = _parse_args(argv)
 
+    # The plots are saved as files, which needs no screen: without --show, matplotlib
+    # draws off screen (Agg). A window would also limit a figure to 32,767 pixels a side.
+    if not args.show:
+        matplotlib.use("Agg")
+
     if args.run_dir is not None:
         run_dir = args.run_dir
     else:
@@ -254,6 +261,11 @@ def main(argv: list[str] | None = None) -> None:
         areas, area = [], None
     elif area is None:
         areas = list_areas(run)
+        # The areas come from the population names: say which were read, so a name
+        # with "__" for something else (not an area) shows at once.
+        if areas:
+            counts = ", ".join(f"{a} ({len(select_populations(run, None, a))} populations)" for a in areas)
+            print(f"Plots per area (the <area> in <area>__<population> names): {counts}")
     else:
         areas = [area]
     plot_targets = [(a, run.folder / "plots" / a) for a in areas] or [(None, run.folder / "plots")]

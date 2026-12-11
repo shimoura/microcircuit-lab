@@ -74,6 +74,8 @@ def test_without_area_each_area_gets_its_own_folder(script, toy_run, monkeypatch
     calls = []
     monkeypatch.setattr(script, "PLOT_REGISTRY", _recording_registry(calls))
     monkeypatch.setattr(script, "list_areas", lambda simulation: ["A", "B"])
+    # The toy run has no areas A and B: the printout counts no populations.
+    monkeypatch.setattr(script, "select_populations", lambda run, populations, area: [])
     monkeypatch.setattr(sys, "argv", ["microcircuit-lab run", "--run-dir", str(toy_run)])
     script.main()
 

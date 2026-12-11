@@ -28,19 +28,19 @@ The rules every simulator runs, drawn for 5 source neurons (top) and 5 target ne
 
 ## Several sources or targets (optional)
 
-`source` and `target` can each be a list of populations, connected as one: the rule sees their neurons together. In a clustered network, the synapses from the other clusters of a population onto cluster 1:
+`source` and `target` can each be a list of populations, connected as one: the rule sees their neurons together. Here the synapses from L4_E and L5_E onto L23_E, drawn as one:
 
 ```yaml
-- {source: [E__c2, E__c3, E__c4], target: E__c1, rule: fixed_total_number, n_synapses: 1200,
+- {source: [L4_E, L5_E], target: L23_E, rule: fixed_total_number, n_synapses: 1200,
    weight: {...}, delay: {...}}
 ```
 
-The simulator spreads the 1200 synapses over the three clusters at random, in proportion to their sizes. It makes one connection where one entry per cluster would make three, so a network with many clusters builds much faster.
+The simulator spreads the 1200 synapses over L4_E and L5_E at random, in proportion to their sizes. It makes one connection where one entry per population would make two, so a network with many small populations builds much faster.
 
 - Every rule works as for one population: `fixed_indegree` counts the inputs from all the sources, `fixed_total_number` draws over all their neurons, and so on.
 - The populations of a list of targets have one neuron model: the connection has one synapse and receptor port.
 - A population in a list counts as a source or target of its own: no other entry can connect it again through the same synapse.
-- In a CSV file the names are joined by `;` (`E__c2;E__c3;E__c4`), so a population name has no `;`.
+- In a CSV file the names are joined by `;` (`L4_E;L5_E`), so a population name has no `;`.
 - The expected numbers a builder computes (indegrees, mean input, scaling) give each population its share by size.
 - Not implemented yet on Brian2, with `rule: one_to_one` or `from_file` and in `recording.final_connections`: there, give each pair of a source and a target population an entry of its own.
 

@@ -47,8 +47,10 @@ def share_run_directory(
     earlier run are not read as part of this one, and the others wait for it:
     ``recordings`` and ``measures`` (computed from the recordings), and
     ``final_connections`` if this run saves them (``saves_final_connections``;
-    if not, a warning says that they are those of the earlier run). Anything
-    else in the folder stays.
+    if not, a warning says that they are those of the earlier run). It also
+    deletes ``config.yaml`` and ``metadata.json``, which a run writes only at
+    its end: a run that crashes then leaves no folder that reads as finished.
+    Anything else in the folder stays.
     Otherwise process 0 resolves it (:func:`resolve_run_directory`) and
     writes its path to ``<output_dir>/.run_dir/path``; the others read it there
     once all processes have met, and process 0 then deletes ``.run_dir``. The
@@ -67,6 +69,10 @@ def share_run_directory(
         if backend.rank() == 0:
             empty_directory(run_dir / "recordings")
             empty_directory(run_dir / "measures")
+            # Written at the end of a run: kept, they would make the spikes of a
+            # crashed run read as those of the earlier one.
+            (run_dir / "config.yaml").unlink(missing_ok=True)
+            (run_dir / "metadata.json").unlink(missing_ok=True)
             final_connections = run_dir / "final_connections"
             if saves_final_connections:
                 empty_directory(final_connections)
