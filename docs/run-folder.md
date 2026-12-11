@@ -26,6 +26,7 @@ from microcircuit_lab import read_run
 
 run = read_run("output/toy/<timestamp>")
 run.populations                  # ["E", "I"], in network order
+run.spike_populations            # those whose spikes were recorded (all, by default)
 spikes = run.spikes("E")         # spikes.senders, spikes.times (ms), sorted by sender
 run.node_ids("E")                # the node IDs of the population
 trace = run.recording("V_m")     # trace.senders, trace.times (ms), trace.values; needs recording.variables
@@ -40,9 +41,21 @@ The spike files are read once, at the first `run.spikes(...)`. A run made with a
 
 Every function and attribute, with its arguments: [Python API](api.md#run-and-read).
 
+## Which spikes are recorded (optional)
+
+By default, the spikes of every neuron, for the whole run. The simulation file can record only some populations, or only part of the run:
+
+```yaml
+recording:
+  spike_recording: {populations: [E], start: 200.0, stop: 600.0}   # each optional; false records none
+```
+
+- The plots leave out the populations that weren't recorded, and rates count only the recorded time: a window of 0–1000 ms gives the rate over 200–600 ms.
+- Both simulators record only the chosen populations, from `start` to `stop` (start < t ≤ stop). On Brian2, recording only that part of the run isn't implemented yet: it records the whole run and keeps `start` to `stop` when it saves the spikes (this saves disk, not memory).
+
 ## Recording other variables (optional)
 
-Spikes are always recorded. Any neuron variable can be recorded too, named as the simulator names it, in the simulation file:
+Any neuron variable can be recorded too, named as the simulator names it, in the simulation file:
 
 ```yaml
 recording:
@@ -56,6 +69,7 @@ recording:
 | `interval` | ms between two samples | 1.0 |
 | `sample_size` | the first N neurons of each population | all |
 | `populations` | which populations | all |
+| `start`, `stop` | when to record (ms), as for spikes | the whole run |
 
 - A name the model does not have fails in the simulator. Brian2 saves mV, ms, pA, nS and Hz; other dimensions in SI base units.
 - `read_run(run_dir).recording("V_m")` returns `senders`, `times` (ms) and `values`, sorted by sender, then time.

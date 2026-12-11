@@ -56,6 +56,9 @@ class Run:
         The run folder.
     populations : list of str
         The population names, in network order.
+    spike_populations : list of str
+        The populations whose spikes were recorded (``recording.spike_recording``),
+        in network order.
     reference : ReferenceConfig or None
         The network's reference rates, if it has any.
     network : NetworkConfig
@@ -77,6 +80,7 @@ class Run:
         reference = saved["network"].get("reference")
         self.reference = None if reference is None else self._config(ReferenceConfig, reference, "network's reference")
         self.simulation = self._config(SimulationConfig, saved["simulation"], "simulation settings")
+        self.spike_populations = self.simulation.recording.spike_populations(self.populations)
         self._saved_network = saved["network"]
         self._network: NetworkConfig | None = None
         self._spikes: Spikes | None = None
@@ -127,7 +131,7 @@ class Run:
         Parameters
         ----------
         population
-            A name from ``run.populations``.
+            A name from ``run.spike_populations``.
 
         Returns
         -------
@@ -136,8 +140,10 @@ class Run:
         """
 
         node_ids = self.node_ids(population)
-        if not self.simulation.recording.spike_recording:
-            raise RuntimeError("Spike recording was disabled for this run.")
+        if population not in self.spike_populations:
+            raise ValueError(
+                f"The spikes of {population!r} were not recorded in this run (recording.spike_recording)."
+            )
         # The spike files hold all populations; they are read once.
         if self._spikes is None:
             self._spikes = Spikes(

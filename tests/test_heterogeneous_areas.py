@@ -73,7 +73,8 @@ def test_areas_keep_their_own_layers_and_cell_types():
 
 
 def test_area_selection_finds_each_area():
-    run = SimpleNamespace(populations=list(_config().populations))
+    names = list(_config().populations)
+    run = SimpleNamespace(populations=names, spike_populations=names)
 
     assert list_areas(run) == ["A", "B"]
     assert len(select_populations(run, None, "A")) == 12
@@ -81,7 +82,8 @@ def test_area_selection_finds_each_area():
 
 
 def test_a_population_without_an_area_is_an_area_of_its_own():
-    run = SimpleNamespace(populations=["V1__E", "TC", "V1__I", "V2__E"])
+    names = ["V1__E", "TC", "V1__I", "V2__E"]
+    run = SimpleNamespace(populations=names, spike_populations=names)
 
     assert list_areas(run) == ["V1", "TC", "V2"]
     assert select_populations(run, None, "TC") == ["TC"]
@@ -89,7 +91,8 @@ def test_a_population_without_an_area_is_an_area_of_its_own():
 
 
 def test_a_single_area_network_has_no_areas():
-    run = SimpleNamespace(populations=list(assemble_network(read_network_files(EXAMPLES / "toy/configs/network/toy")).populations))
+    names = list(assemble_network(read_network_files(EXAMPLES / "toy/configs/network/toy")).populations)
+    run = SimpleNamespace(populations=names, spike_populations=names)
 
     assert list_areas(run) == []
 

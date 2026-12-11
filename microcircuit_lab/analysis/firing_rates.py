@@ -20,7 +20,7 @@ from .plot_styles import (
     population_label,
 )
 from .run_command_plots import register_plot
-from .time_window import resolve_end
+from .time_window import recorded_window, resolve_end
 
 
 def compute_neuron_firing_rates(
@@ -39,7 +39,8 @@ def compute_neuron_firing_rates(
     run
         A finished run, from :func:`~microcircuit_lab.read_run`.
     begin, end
-        The time window in ms; ``end`` defaults to the end of the run.
+        The time window in ms; ``end`` defaults to the end of the run. Only
+        the part in which spikes were recorded counts (``recording.spike_recording``).
     populations
         Population names to use; by default all of them (or those of ``area``).
     area
@@ -51,6 +52,7 @@ def compute_neuron_firing_rates(
         ``{population: rate of each neuron}``, in spikes/s.
     """
     end = resolve_end(run, begin, end)
+    begin, end = recorded_window(run, begin, end)
 
     selected = select_populations(run, populations, area)
     duration_s = (end - begin) / 1000.0

@@ -339,6 +339,39 @@ def test_unknown_recorded_population_fails(tmp_path: Path) -> None:
         backend.build()
 
 
+def test_spikes_of_chosen_populations_from_start_to_stop(tmp_path: Path) -> None:
+    """Only the chosen populations are recorded, from start to stop; the plots
+    leave out the others, and rates count only the recorded time."""
+    from microcircuit_lab.analysis import (
+        compute_neuron_firing_rates,
+        select_populations,
+    )
+    from microcircuit_lab.simulation import Simulation
+
+    simulation_config = SimulationConfig.model_validate(
+        {
+            "t_sim": 300.0,
+            "print_time": False,
+            "recording": {"spike_recording": {"populations": ["E"], "start": 100.0, "stop": 200.0}},
+            "output": {"output_dir": str(tmp_path), "overwrite": True},
+        }
+    )
+    sim = Simulation(network=_toy_network(), simulation_config=simulation_config, backend="nest",
+                     network_name="toy", simulation_name="toy")
+    sim.run()
+
+    run = read_run(tmp_path)
+    assert run.spike_populations == select_populations(run, None, None) == ["E"]
+    spikes = run.spikes("E")
+    assert len(spikes.times) > 0
+    assert spikes.times.min() > 100.0 and spikes.times.max() <= 200.0
+    with pytest.raises(ValueError, match="'I' were not recorded"):
+        run.spikes("I")
+    # The rate counts the 100 ms (0.1 s) recorded, not the 300 ms of the run.
+    expected = len(spikes.times) / len(run.node_ids("E")) / 0.1
+    assert compute_neuron_firing_rates(run)["E"].mean() == pytest.approx(expected)
+
+
 def test_voltage_fields_were_removed() -> None:
     with pytest.raises(ValueError, match=r"voltage_recording.*variables: \{V_m"):
         SimulationConfig.model_validate({"recording": {"voltage_recording": True}})
