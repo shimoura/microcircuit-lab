@@ -195,7 +195,8 @@ class Brian2Backend:
         #: there, and the factor that gives the weight as written (-1 for an
         #: inhibitory conductance, which Brian2 holds as its size).
         self._synapses_of_row: dict[int, tuple] = {}
-        self.spike_recorders: list[tuple[_Group, b2.SpikeMonitor]] = []
+        #: The spike monitors: their group, the index in it of their first neuron, the monitor.
+        self.spike_recorders: list[tuple[_Group, int, b2.SpikeMonitor]] = []
         #: The monitors of each recorded variable: one per group.
         self.multimeters: dict[str, list[tuple[_Group, b2.StateMonitor]]] = {}
         self.cached_spikes: tuple[np.ndarray, np.ndarray] | None = None
@@ -820,7 +821,7 @@ class Brian2Backend:
 
     def create_spike_recorders(self) -> None:
         """
-        Create one spike monitor per group.
+        Create the spike monitors of the recorded populations (see ``recording.py``).
         """
 
         recording.create_spike_recorders(self)
@@ -859,7 +860,7 @@ class Brian2Backend:
             *(group.neurons for group in self.groups),
             *self.stimulus_generators,
             *self.synapses,
-            *(monitor for _, monitor in self.spike_recorders),
+            *(monitor for _, _, monitor in self.spike_recorders),
             *(monitor for monitors in self.multimeters.values() for _, monitor in monitors),
         )
         network.run(self.simulation_config.t_sim * b2.ms)

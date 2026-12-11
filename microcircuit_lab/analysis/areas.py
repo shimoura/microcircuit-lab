@@ -5,7 +5,8 @@ from __future__ import annotations
 
 def list_areas(run):
     """
-    The areas of a multi-area network, in population order.
+    The areas of a multi-area network, in population order, from the
+    populations whose spikes were recorded.
 
     An area is the ``<area>`` in a population named ``<area>__<population>``.
     Next to such names, a population without ``__`` (e.g. ``TC``) is an area
@@ -21,10 +22,10 @@ def list_areas(run):
     list of str
         The area names; empty for a single-area network.
     """
-    if not any("__" in name for name in run.populations):
+    if not any("__" in name for name in run.spike_populations):
         return []
     areas = []
-    for name in run.populations:
+    for name in run.spike_populations:
         area = name.partition("__")[0]
         if area not in areas:
             areas.append(area)
@@ -33,7 +34,8 @@ def list_areas(run):
 
 def select_populations(run, populations, area):
     """
-    The populations to analyse: those given, or those of one area, or all.
+    The populations to analyse: those given, or else the recorded ones
+    (``run.spike_populations``) of one area, or all of them.
 
     Parameters
     ----------
@@ -55,15 +57,15 @@ def select_populations(run, populations, area):
     ValueError
         If a population or the area does not exist.
     """
-    available = list(run.populations)
     if populations is not None:
-        missing = set(populations) - set(available)
+        missing = set(populations) - set(run.populations)
         if missing:
             raise ValueError(f"Unknown populations: {sorted(missing)}")
         return list(populations)
+    available = run.spike_populations
     if area is not None:
         selected = [name for name in available if name.partition("__")[0] == area]
         if not selected:
-            raise ValueError(f"No populations found for area {area!r}.")
+            raise ValueError(f"No recorded populations found for area {area!r}.")
         return selected
-    return available
+    return list(available)

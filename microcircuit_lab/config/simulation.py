@@ -28,8 +28,38 @@ class BackendConfig(FrozenConfig):
     )
 
 
-class VariableRecording(FrozenConfig):
-    """One neuron variable to record: how often, and from which neurons."""
+class RecordingSelection(FrozenConfig):
+    """Which populations to record, and when."""
+
+    populations: list[str] | None = Field(
+        default=None,
+        min_length=1,
+        examples=[["E", "I"]],
+        description="names of the populations to record (at least one); omit it to record all",
+    )
+    start: float = Field(default=0.0, ge=0.0, description="time the recording starts (ms)")
+    stop: float | None = Field(
+        default=None,
+        examples=[100.0],
+        description="time the recording stops (ms); omit it to record to the end of the run",
+    )
+
+    @model_validator(mode="after")
+    def _check_times(self):
+        if self.stop is not None and self.stop <= self.start:
+            raise ValueError(f"stop ({self.stop} ms) must be after start ({self.start} ms)")
+        return self
+
+    def window(self, t_sim: float) -> tuple[float, float]:
+        """``start`` and ``stop`` in ms: to the end of the run (``t_sim``) by default, and at most."""
+
+        stop = t_sim if self.stop is None else min(self.stop, t_sim)
+        return self.start, stop
+
+
+class VariableRecording(RecordingSelection):
+    """One neuron variable to record: how often, and from which neurons and when
+    (``populations``, ``start`` and ``stop``, as for spikes)."""
 
     interval: float = Field(
         default=1.0, gt=0.0, description="time between two samples (ms)"
@@ -39,12 +69,6 @@ class VariableRecording(FrozenConfig):
         ge=1,
         examples=[5],
         description="neurons per population to record, the first ones; null records all",
-    )
-    populations: list[str] | None = Field(
-        default=None,
-        min_length=1,
-        examples=[["E", "I"]],
-        description="names of the populations to record (at least one); omit it to record all",
     )
 
 
@@ -58,7 +82,12 @@ class Projection(FrozenConfig):
 class RecordingConfig(FrozenConfig):
     """What to record. The backend decides how."""
 
-    spike_recording: bool = Field(default=True, description="record the spikes of every neuron")
+    spike_recording: bool | RecordingSelection = Field(
+        default=True,
+        examples=[{"populations": ["E", "I"], "start": 50.0}],
+        description="record spikes: true for every neuron of every population, false for none, or "
+        "which populations and when ({populations: [E, I], start: 50, stop: 100}; each optional)",
+    )
     variables: dict[str, VariableRecording] = Field(
         default={},
         examples=[{"V_m": {"interval": 1.0, "sample_size": 5}}],
@@ -94,15 +123,28 @@ class RecordingConfig(FrozenConfig):
         network's order. Raises if ``populations`` names one the network lacks.
         """
 
-        names = self.variables[variable].populations
-        if names is None:
-            return list(network_populations)
-        unknown = [name for name in names if name not in network_populations]
-        if unknown:
-            raise ValueError(
-                f"recording.variables[{variable!r}].populations names unknown population(s): {unknown}."
-            )
-        return [name for name in network_populations if name in names]
+        return _selected_populations(self.variables[variable].populations, network_populations,
+                       f"recording.variables[{variable!r}].populations")
+
+    def spike_populations(self, network_populations) -> list[str]:
+        """
+        The names of the populations whose spikes are recorded, in the
+        network's order (none if ``spike_recording`` is false). Raises if
+        ``populations`` names one the network lacks.
+        """
+
+        if self.spike_recording is False:
+            return []
+        names = None if self.spike_recording is True else self.spike_recording.populations
+        return _selected_populations(names, network_populations, "recording.spike_recording.populations")
+
+    def spike_window(self, t_sim: float) -> tuple[float, float]:
+        """When spikes are recorded: ``start`` and ``stop`` in ms, the whole run by
+        default, and at most to its end (``t_sim``)."""
+
+        if isinstance(self.spike_recording, RecordingSelection):
+            return self.spike_recording.window(t_sim)
+        return 0.0, t_sim
 
     def final_connection_rows(self, connections) -> list[int]:
         """
@@ -137,6 +179,18 @@ class RecordingConfig(FrozenConfig):
                 "population a row of its own."
             )
         return rows
+
+
+def _selected_populations(names: list[str] | None, network_populations, where: str) -> list[str]:
+    """The populations ``names`` (all if None) in the network's order; raises if
+    one is not in the network (``where`` says which field names it)."""
+
+    if names is None:
+        return list(network_populations)
+    unknown = [name for name in names if name not in network_populations]
+    if unknown:
+        raise ValueError(f"{where} names unknown population(s): {unknown}.")
+    return [name for name in network_populations if name in names]
 
 
 class OutputConfig(FrozenConfig):
@@ -178,3 +232,22 @@ class SimulationConfig(FrozenConfig):
     backend: BackendConfig = Field(default=BackendConfig(), description="the simulator to use")
     recording: RecordingConfig = Field(default=RecordingConfig(), description="what to record")
     output: OutputConfig = Field(default=OutputConfig(), description="where and what to save")
+
+    @model_validator(mode="after")
+    def _check_recording_starts(self):
+        spikes = self.recording.spike_recording
+        if isinstance(spikes, RecordingSelection):
+            _check_start(spikes, "recording.spike_recording", self.t_sim)
+        for name, variable in self.recording.variables.items():
+            _check_start(variable, f"recording.variables.{name}", self.t_sim)
+        return self
+
+
+def _check_start(recording: RecordingSelection, where: str, t_sim: float) -> None:
+    """Raises if ``recording`` starts at or after the end of the run: nothing would be recorded."""
+
+    if recording.start >= t_sim:
+        raise ValueError(
+            f"{where}: start ({recording.start} ms) is not before the end of the run "
+            f"(t_sim = {t_sim} ms), so nothing would be recorded"
+        )

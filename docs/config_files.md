@@ -399,22 +399,29 @@ backend:
     device: cpp_standalone
 # optional · what to record
 recording:
-  # optional, default true · true or false · record the spikes of every neuron
-  spike_recording: true
+  # optional, default true · record spikes: true for every neuron of every population,
+  #   false for none, or which populations and when ({populations: [E, I], start: 50,
+  #   stop: 100}; each optional)
+  spike_recording: {populations: [E, I], start: 50.0}
   # optional, default empty · mapping · neuron variables to record, keyed by the name
   #   the simulator gives them (V_m, or the synaptic input I_syn_ex / I_syn_in or g_ex /
   #   g_in, depending on the model); none by default. The simulator reports a name the
   #   model does not have
   variables:
     V_m:
+      # optional · list of names, at least 1 · names of the populations to record (at
+      #   least one); omit it to record all
+      populations: [E, I]
+      # optional, default 0.0 · number ≥ 0 · time the recording starts (ms)
+      start: 0.0
+      # optional · number · time the recording stops (ms); omit it to record to the end
+      #   of the run
+      stop: 100.0
       # optional, default 1.0 · number > 0 · time between two samples (ms)
       interval: 1.0
       # optional · integer ≥ 1 · neurons per population to record, the first ones; null
       #   records all
       sample_size: 5
-      # optional · list of names, at least 1 · names of the populations to record (at
-      #   least one); omit it to record all
-      populations: [E, I]
   # optional, default false · save the weight and delay of every synapse at the end of
   #   the run (not a synapse's other variables, e.g. plasticity traces), in
   #   final_connections/ of the run folder, as rows with rule: from_file (e.g. after

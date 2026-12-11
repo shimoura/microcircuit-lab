@@ -22,7 +22,7 @@ from microcircuit_lab.config.connectivity import population_names
 from microcircuit_lab.config.distributions import DelayDistribution, DrawnModelValue
 from microcircuit_lab.config.network import NetworkConfig
 from microcircuit_lab.config.populations import PopulationConfig
-from microcircuit_lab.config.simulation import SimulationConfig
+from microcircuit_lab.config.simulation import RecordingSelection, SimulationConfig
 from microcircuit_lab.config.stimuli import (
     DcStimulusConfig,
     InhomogeneousPoissonStimulusConfig,
@@ -464,7 +464,8 @@ class NestBackend:
 
     def create_spike_recorders(self) -> None:
         """
-        Create one shared spike recorder for all populations.
+        Create one shared spike recorder for all recorded populations, recording
+        from ``start`` to ``stop`` of ``recording.spike_recording``.
 
         Records straight to ascii files under the directory set in
         prepare_output(), if any; otherwise keeps events in memory (NEST's
@@ -476,14 +477,16 @@ class NestBackend:
             if self._recordings_dir is not None
             else {}
         )
+        params.update(_start_and_stop(self.simulation_config.recording.spike_recording))
         self.spike_recorder = nest.Create("spike_recorder", params=params)
 
     def connect_spike_recorders(self) -> None:
         """
-        Connect populations to the shared spike recorder.
+        Connect the recorded populations (``recording.spike_recording``) to the
+        shared spike recorder.
         """
 
-        for pop_name in self.populations:
+        for pop_name in self.simulation_config.recording.spike_populations(self.populations):
             nest.Connect(
                 self.get_population(pop_name),
                 self.spike_recorder,
@@ -500,7 +503,7 @@ class NestBackend:
         """
 
         for name, variable in self.simulation_config.recording.variables.items():
-            params = {"record_from": [name], "interval": variable.interval}
+            params = {"record_from": [name], "interval": variable.interval, **_start_and_stop(variable)}
             if self._recordings_dir is not None:
                 params.update({"record_to": "ascii", "label": name})
             self.multimeters[name] = nest.Create("multimeter", params=params)
@@ -704,6 +707,18 @@ class NestBackend:
         senders, times = self._memory_spikes()
         spikes.write_csv_spikes(path, senders, times, self.simulation_config.resolution)
         return path
+
+
+def _start_and_stop(recording: bool | RecordingSelection) -> dict:
+    """A recorder's ``start`` and ``stop`` (ms), if the recording sets them; NEST's
+    defaults (the whole run) otherwise."""
+
+    if not isinstance(recording, RecordingSelection):
+        return {}
+    times = {"start": recording.start}
+    if recording.stop is not None:
+        times["stop"] = recording.stop
+    return times
 
 
 # The class get_backend() returns (see backends/__init__.py).

@@ -32,11 +32,36 @@ RECORDING_SCALE = {
 
 def create_spike_recorders(backend: Brian2Backend) -> None:
     """
-    Create one spike monitor per group.
+    Create the spike monitors of the recorded populations
+    (``recording.spike_recording``): one per run of neighbouring recorded
+    populations in a group, so a group whose populations are all recorded gets
+    one monitor of the whole group. The monitors record the whole run:
+    :func:`load_spikes` keeps ``start`` to ``stop``.
     """
 
+    recorded = set(backend.simulation_config.recording.spike_populations(backend.populations))
     for group in backend.groups:
-        backend.spike_recorders.append((group, b2.SpikeMonitor(group.neurons, name=f"{group.neurons.name}_spikes")))
+        for first, stop in _recorded_ranges(backend, group, recorded):
+            if (first, stop) == (0, group.size):
+                neurons, name = group.neurons, f"{group.neurons.name}_spikes"
+            else:
+                neurons, name = group.neurons[first:stop], f"{group.neurons.name}_spikes_{first}"
+            backend.spike_recorders.append((group, first, b2.SpikeMonitor(neurons, name=name)))
+
+def _recorded_ranges(backend: Brian2Backend, group: _Group, recorded: set[str]) -> list[tuple[int, int]]:
+    """The neurons of a group's recorded populations, as ranges of indices in
+    the group (first, stop); neighbouring recorded populations share one range."""
+
+    ranges: list[tuple[int, int]] = []
+    for pop, start in zip(group.populations, group.starts):
+        if pop not in recorded:
+            continue
+        stop = start + backend.network.populations[pop].size
+        if ranges and ranges[-1][1] == start:
+            ranges[-1] = (ranges[-1][0], stop)
+        else:
+            ranges.append((start, stop))
+    return ranges
 
 def create_multimeters(backend: Brian2Backend) -> None:
     """
@@ -83,11 +108,20 @@ def load_spikes(backend: Brian2Backend) -> tuple[np.ndarray, np.ndarray]:
         backend.cached_spikes = spikes.empty_spikes()
         return backend.cached_spikes
 
-    senders = [node_ids(backend, group, np.asarray(monitor.i[:], dtype=int)) for group, monitor in backend.spike_recorders]
+    # The monitors record the whole run: keep start to stop, as NEST's
+    # recorder does (start < t <= stop).
+    start, stop = backend.simulation_config.recording.spike_window(backend.simulation_config.t_sim)
     # Brian2 gives a spike the time at the start of the step in which the
     # threshold is crossed, NEST the time at its end: one step later.
     step = backend.simulation_config.resolution
-    times = [np.asarray(monitor.t / b2.ms, dtype=float) + step for _, monitor in backend.spike_recorders]
+    senders, times = [], []
+    for group, first, monitor in backend.spike_recorders:
+        monitor_times = np.asarray(monitor.t / b2.ms, dtype=float) + step
+        in_window = (monitor_times > start) & (monitor_times <= stop)
+        # A monitor of part of a group numbers its neurons from the first one.
+        indices = first + np.asarray(monitor.i[:], dtype=int)
+        senders.append(node_ids(backend, group, indices[in_window]))
+        times.append(monitor_times[in_window])
     backend.cached_spikes = spikes.sort_by_sender(np.concatenate(senders), np.concatenate(times))
     return backend.cached_spikes
 
@@ -112,16 +146,18 @@ def save_recordings(backend: Brian2Backend, run_dir: Path) -> list[Path]:
         paths.append(path)
 
     for name, monitors in backend.multimeters.items():
+        start, stop = backend.simulation_config.recording.variables[name].window(backend.simulation_config.t_sim)
         tables = []
         for group, monitor in monitors:
-            # A sample at t is the state at t, as in NEST; NEST has no
-            # sample at t = 0 (the initial state), so it is left out here too.
-            after_start = np.asarray(monitor.t / b2.ms) > 0
-            times = np.asarray(monitor.t / b2.ms)[after_start]
+            # A sample at t is the state at t, as in NEST, which records from
+            # start to stop (start < t <= stop): no sample at t = 0, the initial state.
+            sample_times = np.asarray(monitor.t / b2.ms)
+            in_window = (sample_times > start) & (sample_times <= stop)
+            times = sample_times[in_window]
             senders = node_ids(backend, group, np.asarray(monitor.record))
             quantity = getattr(monitor, name)
             scale = RECORDING_SCALE.get(b2.get_dimensions(quantity), 1.0)
-            values = np.asarray(quantity)[:, after_start] * scale
+            values = np.asarray(quantity)[:, in_window] * scale
             tables.append(
                 np.column_stack(
                     [np.repeat(senders, len(times)), np.tile(times, len(senders)), values.ravel()]

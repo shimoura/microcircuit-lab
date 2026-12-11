@@ -27,7 +27,7 @@ from .plot_styles import (
     population_metadata,
 )
 from .run_command_plots import UNSET, register_plot
-from .time_window import resolve_end
+from .time_window import recorded_window, resolve_end
 
 PowerSpectrumEstimator = Callable[..., tuple[np.ndarray, np.ndarray]]
 
@@ -190,7 +190,8 @@ def compute_power_spectrum(
     run
         A finished run, from :func:`~microcircuit_lab.read_run`.
     begin, end
-        The time window in ms; ``end`` defaults to the end of the run.
+        The time window in ms; ``end`` defaults to the end of the run. Only
+        the part in which spikes were recorded is used (``recording.spike_recording``).
     populations
         Population names to use; by default all of them (or those of ``area``).
     area
@@ -217,6 +218,7 @@ def compute_power_spectrum(
         )
 
     end = resolve_end(run, begin, end)
+    begin, end = recorded_window(run, begin, end)
 
     selected = select_populations(run, populations, area)
     fs = 1000.0 / bin_size

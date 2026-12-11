@@ -22,3 +22,25 @@ def resolve_end(run, begin: float, end: float | None) -> float:
     if end <= begin:
         raise ValueError("'end' must be greater than 'begin'.")
     return end
+
+
+def recorded_window(run, begin: float, end: float) -> tuple[float, float]:
+    """
+    The part of the window ``begin`` to ``end`` in which spikes were recorded
+    (``start`` and ``stop`` of ``recording.spike_recording``), so that rates
+    count only recorded time.
+
+    Raises
+    ------
+    ValueError
+        If no spikes were recorded in the window.
+    """
+
+    start, stop = run.simulation.recording.spike_window(run.simulation.t_sim)
+    recorded_begin, recorded_end = max(begin, start), min(end, stop)
+    if recorded_end <= recorded_begin:
+        raise ValueError(
+            f"No spikes were recorded between {begin} and {end} ms: the run recorded them from "
+            f"{start} to {stop} ms (recording.spike_recording)."
+        )
+    return recorded_begin, recorded_end
