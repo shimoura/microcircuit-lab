@@ -57,7 +57,10 @@ def test_overwrite_empties_what_the_run_writes_again_and_keeps_other_files(tmp_p
     # This run saves no final connections: those of the earlier run stay.
     (tmp_path / "final_connections").mkdir()
     (tmp_path / "final_connections" / "connectivity.yaml").write_text("old")
+    # A run that crashes would be read with the earlier run's config and metadata.
     (tmp_path / "config.yaml").write_text("old")
+    (tmp_path / "metadata.json").write_text("old")
+    (tmp_path / "notes.txt").write_text("mine")
     output = OutputConfig(output_dir=tmp_path, overwrite=True)
 
     run_dir = share_run_directory(
@@ -67,7 +70,9 @@ def test_overwrite_empties_what_the_run_writes_again_and_keeps_other_files(tmp_p
     assert list((run_dir / "recordings").iterdir()) == []
     assert list((run_dir / "measures").iterdir()) == []
     assert (run_dir / "final_connections" / "connectivity.yaml").exists()
-    assert (run_dir / "config.yaml").exists()
+    assert not (run_dir / "config.yaml").exists()
+    assert not (run_dir / "metadata.json").exists()
+    assert (run_dir / "notes.txt").exists()
 
 
 def test_resolve_run_directory_without_overwrite_never_collides(tmp_path: Path) -> None:

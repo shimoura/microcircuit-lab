@@ -194,8 +194,8 @@ def read_run(run_dir: str | Path) -> Run:
     FileNotFoundError
         If ``run_dir`` does not exist.
     ValueError
-        If the run has no ``config.yaml`` (``output.save_config: false``) or no
-        ``metadata.json`` (``output.save_metadata: false``), the metadata
+        If the run has no ``config.yaml`` or no ``metadata.json`` (it didn't
+        finish, or ``output.save_config`` or ``save_metadata`` is false), the metadata
         lacks the node IDs of a population (simulate the run again), or this
         version cannot read the run's simulation settings or reference rates.
     """
@@ -207,14 +207,14 @@ def read_run(run_dir: str | Path) -> Run:
     config_path = folder / "config.yaml"
     if not config_path.exists():
         raise ValueError(
-            f"No config.yaml in {folder}: the run was saved with "
-            "output.save_config: false, so it cannot be read."
+            f"No config.yaml in {folder}, so the run cannot be read: it didn't finish, "
+            "or it was saved with output.save_config: false."
         )
     metadata_path = folder / "metadata.json"
     if not metadata_path.exists():
         raise ValueError(
-            f"No metadata.json in {folder}: the run was saved with "
-            "output.save_metadata: false, so it cannot be read. It holds the simulator "
+            f"No metadata.json in {folder}, so the run cannot be read: it didn't finish, "
+            "or it was saved with output.save_metadata: false. It holds the simulator "
             "and the node-ID range of each population."
         )
 
